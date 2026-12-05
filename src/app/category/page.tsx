@@ -1,26 +1,86 @@
 'use client';
 
-import { useState } from 'react';
-import Image from 'next/image';
+import { useState, useMemo, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { Search, Heart, User, ShoppingBag, SlidersHorizontal, ChevronDown, X, Menu, MapPin, HeadphonesIcon, ShoppingCart, Star } from 'lucide-react';
-import SmartFilter from '../../components/SmartFilter';
+import { useSearchParams } from 'next/navigation';
+import { SlidersHorizontal, ChevronDown, X } from 'lucide-react';
+import SmartFilter, { FilterCriteria } from '../../components/SmartFilter';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import ProductCard from '@/components/ProductCard';
+import AIFittingRoomModal from '@/components/AIFittingRoomModal';
+import { useProductStore } from '@/store/products';
+import { Product } from '@/data/types';
 
-const CATALOG = [
-  { id: 1, name: 'Minimalist Street Jacket', brand: 'Y-3', price: '₹ 4,299', original: '₹ 6,499', rating: '4.8', reviews: '12k', image: '/images/jacket.png', isNew: true },
-  { id: 2, name: 'Premium Low Sneakers', brand: 'Common Projects', price: '₹ 8,999', original: '₹ 12,499', rating: '4.9', reviews: '8k', image: '/images/sneakers.png' },
-  { id: 3, name: 'Oversized Knit Sweater', brand: 'Ami Paris', price: '₹ 5,499', original: '₹ 7,199', rating: '4.7', reviews: '3k', image: '/images/jacket.png' },
-  { id: 4, name: 'Classic Leather Tote', brand: 'DRIP Exclusive', price: '₹ 3,299', original: '₹ 4,999', rating: '4.6', reviews: '1k', image: '/images/sneakers.png' },
-  { id: 5, name: 'Nylon Cargo Pants', brand: 'Nike ACG', price: '₹ 6,499', original: '', rating: '4.8', reviews: '15k', image: '/images/jacket.png' },
-  { id: 6, name: 'Signature Track Top', brand: 'Essentials', price: '₹ 7,199', original: '₹ 10,299', rating: '4.9', reviews: '22k', image: '/images/jacket.png' },
-  { id: 7, name: 'Suede Chelsea Boots', brand: 'Saint Laurent', price: '₹ 22,999', original: '', rating: '4.9', reviews: '2k', image: '/images/sneakers.png' },
-  { id: 8, name: 'Monogram Cardholder', brand: 'Goyard', price: '₹ 14,299', original: '₹ 20,499', rating: '4.8', reviews: '5k', image: '/images/sneakers.png' },
-];
+function CategoryPageInner() {
+  const searchParams = useSearchParams();
+  const cParam = searchParams.get('c') || '';
 
-export default function CategoryPage() {
+  const { products } = useProductStore();
+  const [isMounted, setIsMounted] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<'relevance' | 'price-asc' | 'price-desc' | 'rating'>('relevance');
+  const [filters, setFilters] = useState<FilterCriteria>({
+    colors: [],
+    sizes: [],
+    maxPrice: 10000,
+  });
+  const [tryOnProduct, setTryOnProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  const headingTitle =
+    cParam === 'new-men'
+      ? "Men's Latest Drop"
+      : cParam === 'new-women'
+      ? "Women's Latest Drop"
+      : 'New Arrivals';
+
+  const filteredCatalog = useMemo(() => {
+    if (!isMounted) return [];
+
+    let list = products.filter((p) => {
+      if (cParam === 'new-men' && p.category !== 'mens') return false;
+      if (cParam === 'new-women' && p.category !== 'womens') return false;
+
+      if (p.priceNumber > filters.maxPrice) return false;
+
+      if (filters.sizes.length > 0) {
+        const pSizes = (p.sizes || []).map((s) => s.toUpperCase());
+        const matchesSize = filters.sizes.some((fs) => pSizes.includes(fs.toUpperCase()));
+        if (!matchesSize) return false;
+      }
+
+      if (filters.colors.length > 0) {
+        const haystack = [
+          p.name,
+          ...(p.colors || []),
+          ...(p.tags || []),
+        ]
+          .join(' ')
+          .toLowerCase();
+        const matchesColor = filters.colors.some((c) => haystack.includes(c.toLowerCase()));
+        if (!matchesColor) return false;
+      }
+
+      return true;
+    });
+
+    if (sortBy === 'price-asc') {
+      list = [...list].sort((a, b) => a.priceNumber - b.priceNumber);
+    } else if (sortBy === 'price-desc') {
+      list = [...list].sort((a, b) => b.priceNumber - a.priceNumber);
+    } else if (sortBy === 'rating') {
+      list = [...list].sort((a, b) => Number(b.rating) - Number(a.rating));
+    }
+
+    return list;
+  }, [isMounted, products, cParam, filters, sortBy]);
+
+  const activeFilterCount =
+    filters.colors.length + filters.sizes.length + (filters.maxPrice < 10000 ? 1 : 0);
 
   return (
     <main className="min-h-screen pb-20 bg-white">
@@ -33,87 +93,128 @@ export default function CategoryPage() {
           <div className="flex items-center space-x-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">
             <Link href="/" className="hover:text-black">Home</Link>
             <span className="text-gray-300">/</span>
-            <span className="text-black">New Arrivals</span>
+            <span className="text-black">{headingTitle}</span>
           </div>
-          <h2 className="text-3xl font-display font-medium text-black italic">New Arrivals</h2>
+          <h1 className="text-3xl font-display font-medium text-black italic">{headingTitle}</h1>
         </div>
 
-        {/* Filters Toolbar (AJIO/Nykaa Style) */}
-        <div className="flex items-center justify-between py-3 border-y border-gray-100 sticky top-20 z-40 bg-white/95 backdrop-blur-md mb-8">
-          <div className="flex items-center space-x-6">
+        {/* Filters Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-4 py-3 border-y border-gray-100 sticky top-[72px] z-40 bg-white/95 backdrop-blur-md mb-8">
+          <div className="flex flex-wrap items-center gap-3">
             <button 
+              type="button"
               onClick={() => setFilterOpen(true)}
-              className="flex items-center space-x-2 border rounded px-4 py-1.5 hover:bg-gray-50 transition-colors"
+              className="flex items-center space-x-2 border rounded px-4 py-1.5 hover:bg-gray-50 transition-colors cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4" />
               <span className="text-xs font-bold uppercase tracking-widest text-black">Filter</span>
-              <span className="bg-[#0055A4] text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">3</span>
+              {activeFilterCount > 0 && (
+                <span className="bg-[#0055A4] text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
-            <div className="hidden md:flex items-center space-x-3">
-               <div className="text-[10px] font-bold text-gray-400 p-1 tracking-widest uppercase">Active:</div>
-               <span className="text-[10px] font-bold px-3 py-1 bg-gray-100 rounded-full flex items-center">BLACK <X className="w-3 h-3 ml-2 cursor-pointer hover:text-black" /></span>
-               <span className="text-[10px] font-bold px-3 py-1 bg-gray-100 rounded-full flex items-center">UK 9 <X className="w-3 h-3 ml-2 cursor-pointer hover:text-black" /></span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {filters.colors.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, colors: prev.colors.filter((x) => x !== c) }))}
+                  className="text-[10px] font-bold px-3 py-1 bg-gray-100 rounded-full flex items-center uppercase cursor-pointer hover:bg-gray-200"
+                >
+                  {c} <X className="w-3 h-3 ml-1.5" />
+                </button>
+              ))}
+              {filters.sizes.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, sizes: prev.sizes.filter((x) => x !== s) }))}
+                  className="text-[10px] font-bold px-3 py-1 bg-gray-100 rounded-full flex items-center uppercase cursor-pointer hover:bg-gray-200"
+                >
+                  Size {s} <X className="w-3 h-3 ml-1.5" />
+                </button>
+              ))}
+              {filters.maxPrice < 10000 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, maxPrice: 10000 }))}
+                  className="text-[10px] font-bold px-3 py-1 bg-gray-100 rounded-full flex items-center uppercase cursor-pointer hover:bg-gray-200"
+                >
+                  Under ₹{filters.maxPrice.toLocaleString('en-IN')} <X className="w-3 h-3 ml-1.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 cursor-pointer group">
-             <span className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Sort By:</span>
-             <span className="text-xs font-bold text-black group-hover:underline">Relevance</span>
-             <ChevronDown className="w-4 h-4 text-gray-400" />
+          <div className="flex items-center space-x-2">
+            <span className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Sort By:</span>
+            <div className="relative flex items-center">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="appearance-none bg-transparent text-xs font-bold text-black pr-5 py-1 outline-none cursor-pointer"
+              >
+                <option value="relevance">Relevance</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="rating">Highest Rated</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-gray-400 pointer-events-none -ml-4" />
+            </div>
           </div>
         </div>
 
-        {/* Product Grid (Matching Home page cards) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {CATALOG.map((item) => (
-            <Link href={`/product/${item.id}`} key={item.id} className="group flex flex-col bg-white border border-gray-100 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-all duration-300">
-               
-               {/* Image Area */}
-               <div className="w-full aspect-[4/5] bg-gray-50 relative p-4 mb-2">
-                  <button className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-gray-300 hover:text-drip-coral z-20 transition-colors">
-                     <Heart className="w-4 h-4" />
-                  </button>
-                  
-                  {/* Rating Badge */}
-                  <div className="absolute bottom-3 left-3 bg-white px-2 py-1 rounded shadow-sm flex items-center space-x-1 z-20 font-sans text-[10px] border border-gray-100">
-                    <Star className="w-3 h-3 fill-black text-black" />
-                    <span className="font-bold text-gray-800">{item.rating}</span>
-                    <span className="text-gray-400">| {item.reviews}</span>
-                  </div>
-
-                  {item.isNew && (
-                    <div className="absolute top-0 left-0 bg-drip-navy text-white text-[9px] font-bold px-2 py-1 z-20 uppercase tracking-widest">
-                       New Arrival
-                    </div>
-                  )}
-
-                  <Image src={item.image} alt={item.name} fill className="object-cover mix-blend-multiply opacity-90 group-hover:scale-105 transition-transform duration-500" />
-               </div>
-
-               {/* Product Info */}
-               <div className="px-4 pb-2 flex-grow flex flex-col">
-                  <h4 className="text-[10px] font-black text-black uppercase tracking-widest mb-1">{item.brand}</h4>
-                  <p className="text-[13px] font-medium text-gray-600 leading-snug line-clamp-2 h-9 mb-2">{item.name}</p>
-                  
-                  <div className="mt-auto flex items-center space-x-2 pb-4">
-                     <span className="text-sm font-black text-black">{item.price}</span>
-                     {item.original && <span className="text-xs text-gray-400 line-through font-medium">{item.original}</span>}
-                  </div>
-               </div>
-
-               {/* AI Fit Hint Overlay (Visible on hover) */}
-               <div className="absolute top-2 right-2 hidden group-hover:block transition-all z-30">
-                  <div className="bg-drip-green/90 backdrop-blur-sm text-white px-2 py-1 rounded text-[8px] font-bold uppercase tracking-widest shadow-sm">
-                     92% Match
-                  </div>
-               </div>
-            </Link>
-          ))}
-        </div>
+        {/* Real Catalog Product Grid */}
+        {filteredCatalog.length === 0 ? (
+          <div className="py-24 text-center border border-gray-100 rounded-2xl bg-gray-50/40">
+            <p className="text-lg font-black uppercase text-gray-800">No items match those filters</p>
+            <button
+              type="button"
+              onClick={() => setFilters({ colors: [], sizes: [], maxPrice: 10000 })}
+              className="mt-4 px-6 py-2.5 bg-black text-white rounded-full text-xs font-bold uppercase tracking-widest cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {filteredCatalog.map((item) => (
+              <ProductCard key={item.id} product={item} onTryOn={(chosen) => setTryOnProduct(chosen)} />
+            ))}
+          </div>
+        )}
       </div>
 
-      <SmartFilter isOpen={filterOpen} onClose={() => setFilterOpen(false)} />
+      <SmartFilter
+        isOpen={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        filters={filters}
+        onChange={setFilters}
+        resultCount={filteredCatalog.length}
+      />
+
+      {tryOnProduct && (
+        <AIFittingRoomModal
+          isOpen={true}
+          onClose={() => setTryOnProduct(null)}
+          productImage={tryOnProduct.image}
+          brand={tryOnProduct.brand}
+          name={tryOnProduct.name}
+          price={tryOnProduct.priceNumber}
+        />
+      )}
+
       <Footer />
     </main>
+  );
+}
+
+export default function CategoryPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white flex items-center justify-center text-xs font-mono uppercase tracking-widest text-gray-400">Loading Drop...</div>}>
+      <CategoryPageInner />
+    </Suspense>
   );
 }

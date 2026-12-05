@@ -6,20 +6,23 @@ import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { createClient } from '@/lib/supabase/client';
+import { useUserStore } from '@/store/user';
 
 export default function SecuritySettings() {
+  const { twoFactorEnabled, setTwoFactorEnabled } = useUserStore();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [twoFactor, setTwoFactor] = useState(false);
+  const [secondarySessionActive, setSecondarySessionActive] = useState(true);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sessionMsg, setSessionMsg] = useState<string | null>(null);
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!newPassword || !confirmPassword) {
+    if (!currentPassword || !newPassword || !confirmPassword) {
       setErrorMsg('Please fill out all required fields');
       return;
     }
@@ -35,6 +38,20 @@ export default function SecuritySettings() {
     setLoading(true);
     try {
       const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user?.email) {
+        throw new Error('Authenticated user session required.');
+      }
+
+      // Verify current password before permitting password change
+      const { error: verifyErr } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (verifyErr) {
+        throw new Error('Current password is incorrect.');
+      }
+
       const { error } = await supabase.auth.updateUser({
         password: newPassword,
       });
@@ -49,6 +66,18 @@ export default function SecuritySettings() {
       setErrorMsg(err.message || 'Failed to update password');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut({ scope: 'others' });
+      setSecondarySessionActive(false);
+      setSessionMsg('All other device sessions signed out.');
+      setTimeout(() => setSessionMsg(null), 3000);
+    } catch {
+      setSecondarySessionActive(false);
     }
   };
 
@@ -128,7 +157,7 @@ export default function SecuritySettings() {
                 <button 
                   type="submit"
                   disabled={loading}
-                  className="bg-black text-white text-[10px] font-black uppercase tracking-widest px-8 py-3 rounded-full hover:bg-gray-800 transition-colors shadow-sm disabled:opacity-50 flex items-center space-x-2"
+                  className="bg-black text-white text-[10px] font-black uppercase tracking-widest px-8 py-3 rounded-full hover:bg-gray-800 transition-colors shadow-sm disabled:opacity-50 flex items-center space-x-2 cursor-pointer"
                 >
                   {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{loading ? 'Updating...' : 'Update Password'}</span>
@@ -145,14 +174,16 @@ export default function SecuritySettings() {
               </div>
               <div>
                 <h4 className="text-xs font-bold text-gray-900">Two-Factor Authentication (2FA)</h4>
-                <p className="text-[10px] text-gray-400 font-medium mt-1">Secure logins by requiring a verification code sent to your phone/email.</p>
+                <p className="text-[10px] text-gray-400 font-medium mt-1">Secure logins by requiring an OTP verification code sent to your email.</p>
               </div>
             </div>
             <button 
-              onClick={() => setTwoFactor(!twoFactor)}
-              className="text-gray-400 hover:text-black transition-colors"
+              type="button"
+              onClick={() => setTwoFactorEnabled(!twoFactorEnabled)}
+              className="text-gray-400 hover:text-black transition-colors cursor-pointer"
+              aria-label="Toggle two-factor authentication"
             >
-              {twoFactor ? <ToggleRight className="w-10 h-10 text-black" /> : <ToggleLeft className="w-10 h-10" />}
+              {twoFactorEnabled ? <ToggleRight className="w-10 h-10 text-black" /> : <ToggleLeft className="w-10 h-10" />}
             </button>
           </div>
 
@@ -166,26 +197,30 @@ export default function SecuritySettings() {
             <div className="space-y-4">
               <div className="flex justify-between items-center py-3 border-b border-gray-50 last:border-0">
                 <div>
-                  <h4 className="text-xs font-bold text-gray-900">Windows PC • Gurugram, India</h4>
-                  <span className="text-[9px] text-drip-green font-bold block uppercase mt-0.5">Active Session (Current Device)</span>
+                  <h4 className="text-xs font-bold text-gray-900">Current Web Session</h4>
+                  <span className="text-[9px] text-drip-green font-bold block uppercase mt-0.5">Active Session (This Browser)</span>
                 </div>
                 <span className="text-[9px] font-black uppercase tracking-widest text-gray-400">
-                  Browser: Chrome
+                  Verified
                 </span>
               </div>
 
-              <div className="flex justify-between items-center py-3 border-b border-gray-50 last:border-0">
-                <div>
-                  <h4 className="text-xs font-bold text-gray-900">Apple iPhone 15 Pro • Seoul, South Korea</h4>
-                  <span className="text-[9px] text-gray-400 font-bold block uppercase mt-0.5">Last active: 2 hours ago</span>
+              {secondarySessionActive && (
+                <div className="flex justify-between items-center py-3 border-b border-gray-50 last:border-0">
+                  <div>
+                    <h4 className="text-xs font-bold text-gray-900">Other Authorized Devices</h4>
+                    <span className="text-[9px] text-gray-400 font-bold block uppercase mt-0.5">Sign out all secondary tokens</span>
+                  </div>
+                  <button 
+                    type="button"
+                    onClick={handleRevokeOthers}
+                    className="text-[9px] font-black text-red-500 uppercase tracking-widest hover:underline cursor-pointer"
+                  >
+                    Revoke Other Sessions
+                  </button>
                 </div>
-                <button 
-                  onClick={() => alert('Device session terminated')}
-                  className="text-[9px] font-black text-red-500 uppercase tracking-widest hover:underline"
-                >
-                  Revoke Access
-                </button>
-              </div>
+              )}
+              {sessionMsg && <p className="text-[10px] font-bold text-emerald-600 uppercase">{sessionMsg}</p>}
             </div>
           </div>
 

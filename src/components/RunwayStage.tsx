@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useCartStore } from '@/store/cart';
+import { useProductStore } from '@/store/products';
 import { Eye, Sparkles, ShoppingBag, Check, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 import AIFittingRoomModal from '@/components/AIFittingRoomModal';
 
@@ -570,15 +571,56 @@ export default function RunwayStage({
   const isPointerDownRef = useRef(false);
   const startXRef = useRef(0);
   const autoplayTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const addToCart = useCartStore((s) => s.addItem);
+  const catalogProducts = useProductStore((s) => s.products);
 
-  const looks = DRIP_RUNWAY_LOOKS;
+  // Sync runway looks live with the store catalog so prices, names, images, and sizes never go stale
+  const looks = useMemo(() => {
+    const productMap = new Map(catalogProducts.map((p) => [p.id, p]));
+    const syncItem = (item: RunwayProductItem): RunwayProductItem => {
+      const live = productMap.get(item.id);
+      if (!live) return item;
+      return {
+        ...item,
+        name: live.name,
+        vendor: live.brand,
+        price: live.priceNumber || item.price,
+        image: live.image || item.image,
+        options: live.sizes && live.sizes.length > 0 ? live.sizes : item.options,
+        fabric: live.material || item.fabric,
+      };
+    };
+
+    return DRIP_RUNWAY_LOOKS.map((look) => {
+      const syncedProducts = look.products.map(syncItem);
+      const bundlePrice = syncedProducts.reduce((sum, p) => sum + p.price, 0);
+      const discountPrice = Math.round(bundlePrice * 0.9);
+      return {
+        ...look,
+        bundlePrice,
+        discountPrice,
+        products: syncedProducts,
+        pins: look.pins.map((pin) => ({
+          ...pin,
+          product: syncItem(pin.product),
+        })),
+      };
+    });
+  }, [catalogProducts]);
+
   const activeLook = looks[currentIndex];
 
+  useEffect(() => {
+    setActivePin(null);
+    setOpenPickerId(null);
+  }, [currentIndex]);
+
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 3500);
   };
 
   // Autoplay
@@ -606,26 +648,31 @@ export default function RunwayStage({
   };
 
   // Add individual piece
-  const handleAddPiece = (prod: RunwayProductItem) => {
+  const handleAddPiece = (prod: RunwayProductItem, applyBundleDiscount = false) => {
     const size = selectedSizes[prod.id] || prod.options[0];
+    const unitPrice = applyBundleDiscount ? Math.round(prod.price * 0.9) : prod.price;
     addToCart({
-      id: `${prod.id}-${size}`,
+      id: `${prod.id}-${size}${applyBundleDiscount ? '-bundle' : ''}`,
+      productId: prod.id,
       brand: prod.vendor,
       name: prod.name,
-      price: prod.price,
+      price: unitPrice,
+      originalPrice: applyBundleDiscount ? prod.price : undefined,
       image: prod.image,
       size: size,
       color: 'Default',
       qty: 1,
       inStock: true,
     });
-    showToast(`Added ${prod.name} (${size}) to Bag • ₹${prod.price.toLocaleString('en-IN')}`);
+    if (!applyBundleDiscount) {
+      showToast(`Added ${prod.name} (${size}) to Bag • ₹${unitPrice.toLocaleString('en-IN')}`);
+    }
   };
 
-  // Bundle full look
+  // Bundle full look with actual 10% bundle pricing applied in Cart & Checkout
   const handleAddFullLook = () => {
     activeLook.products.forEach((prod) => {
-      handleAddPiece(prod);
+      handleAddPiece(prod, true);
     });
     showToast(`Full Look — ${activeLook.name} (₹${activeLook.discountPrice.toLocaleString('en-IN')}) added to bag!`);
   };
@@ -749,56 +796,81 @@ export default function RunwayStage({
 
                       {/* Interactive Pinned Garment Hotspots (Center figure only) */}
                       {isCenter &&
-                        look.pins.map((pin) => (
-                          <div
-                            key={pin.id}
-                            style={{ left: `${pin.left}%`, top: `${pin.top}%` }}
-                            className="absolute -translate-x-1/2 -translate-y-1/2 z-40 group/pin"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActivePin(activePin?.id === pin.id ? null : pin);
-                            }}
-                          >
-                            {/* Pin Pulsing Dot */}
-                            <div className="relative flex items-center justify-center">
-                              <span className="w-7 h-7 rounded-full bg-black/90 text-white font-mono text-[10px] font-bold flex items-center justify-center border-2 border-white shadow-xl cursor-pointer hover:scale-110 transition-transform">
-                                {pin.id}
-                              </span>
-                              <span className="absolute w-7 h-7 rounded-full bg-drip-coral animate-ping opacity-40 pointer-events-none" />
-                            </div>
+                        look.pins.map((pin) => {
+                          const isPinOpen = activePin?.id === pin.id;
+                          return (
+                            <div
+                              key={pin.id}
+                              style={{ left: `${pin.left}%`, top: `${pin.top}%` }}
+                              className={`absolute -translate-x-1/2 -translate-y-1/2 group/pin ${isPinOpen ? 'z-50' : 'z-40'}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsPlaying(false);
+                                setActivePin(isPinOpen ? null : pin);
+                              }}
+                            >
+                              {/* Pin Pulsing Dot */}
+                              <button
+                                type="button"
+                                aria-label={`Inspect ${pin.product.name}`}
+                                className="relative flex items-center justify-center cursor-pointer"
+                              >
+                                <span className={`w-7 h-7 rounded-full font-mono text-[10px] font-bold flex items-center justify-center border-2 border-white shadow-xl transition-transform hover:scale-110 ${isPinOpen ? 'bg-drip-coral text-white' : 'bg-black/90 text-white'}`}>
+                                  {pin.id}
+                                </span>
+                                <span className="absolute w-7 h-7 rounded-full bg-drip-coral animate-ping opacity-40 pointer-events-none" />
+                              </button>
 
-                            {/* Pin Detail Popup */}
-                            <div className="absolute left-1/2 -translate-x-1/2 bottom-9 hidden group-hover/pin:flex flex-col bg-black text-white p-3 rounded-2xl shadow-2xl w-52 z-50 animate-fade-in border border-white/20">
-                              <span className="text-[9px] font-mono uppercase tracking-widest text-emerald-400 font-bold">
-                                PINNED PIECE
-                              </span>
-                              <h4 className="text-xs font-bold leading-tight mt-0.5">{pin.product.name}</h4>
-                              <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/15">
-                                <span className="font-mono text-xs font-bold">₹{pin.product.price.toLocaleString('en-IN')}</span>
-                                <div className="flex gap-1">
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleTryOn(pin.product);
-                                    }}
-                                    className="px-2 py-1 bg-drip-coral text-white rounded text-[9px] font-mono uppercase font-bold hover:bg-white hover:text-black transition-colors"
+                              {/* Pin Detail Popup (Visible on click OR hover) */}
+                              <div className={`absolute left-1/2 -translate-x-1/2 bottom-9 flex-col bg-black text-white p-3 rounded-2xl shadow-2xl w-52 z-50 border border-white/20 ${isPinOpen ? 'flex' : 'hidden group-hover/pin:flex'}`}>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[9px] font-mono uppercase tracking-widest text-emerald-400 font-bold">
+                                    PINNED PIECE
+                                  </span>
+                                  <Link
+                                    href={`/product/${pin.product.id}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-[9px] font-mono uppercase underline text-gray-300 hover:text-white flex items-center gap-0.5"
                                   >
-                                    Try On
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleAddPiece(pin.product);
-                                    }}
-                                    className="px-2 py-1 bg-white text-black rounded text-[9px] font-mono uppercase font-bold hover:bg-emerald-400 transition-colors"
-                                  >
-                                    + Bag
-                                  </button>
+                                    <Eye className="w-2.5 h-2.5" /> View
+                                  </Link>
+                                </div>
+                                <Link
+                                  href={`/product/${pin.product.id}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="hover:underline"
+                                >
+                                  <h4 className="text-xs font-bold leading-tight mt-0.5">{pin.product.name}</h4>
+                                </Link>
+                                <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/15">
+                                  <span className="font-mono text-xs font-bold">₹{pin.product.price.toLocaleString('en-IN')}</span>
+                                  <div className="flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleTryOn(pin.product);
+                                      }}
+                                      className="px-2 py-1 bg-drip-coral text-white rounded text-[9px] font-mono uppercase font-bold hover:bg-white hover:text-black transition-colors cursor-pointer"
+                                    >
+                                      Try On
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleAddPiece(pin.product);
+                                      }}
+                                      className="px-2 py-1 bg-white text-black rounded text-[9px] font-mono uppercase font-bold hover:bg-emerald-400 transition-colors cursor-pointer"
+                                    >
+                                      + Bag
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                     </div>
 
                     {/* Floor Contact Shadow */}
@@ -1028,13 +1100,25 @@ export default function RunwayStage({
                 <div
                   key={pin.id}
                   style={{ left: `${pin.left}%`, top: `${pin.top}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-black/10 shadow-xl"
+                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-black/15 shadow-xl z-20"
                 >
-                  <span className="w-5 h-5 rounded-full bg-black text-white font-mono text-[10px] flex items-center justify-center font-bold">
+                  <span className="w-5 h-5 rounded-full bg-black text-white font-mono text-[10px] flex items-center justify-center font-bold shrink-0">
                     {pin.id}
                   </span>
-                  <span className="text-xs font-bold text-gray-900">{pin.product.name}</span>
-                  <span className="text-xs font-mono text-gray-600">₹{pin.product.price.toLocaleString('en-IN')}</span>
+                  <Link
+                    href={`/product/${pin.product.id}`}
+                    className="text-xs font-bold text-gray-900 hover:underline whitespace-nowrap"
+                  >
+                    {pin.product.name}
+                  </Link>
+                  <span className="text-xs font-mono text-gray-600 whitespace-nowrap">₹{pin.product.price.toLocaleString('en-IN')}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleAddPiece(pin.product)}
+                    className="px-2 py-0.5 bg-black text-white rounded-full text-[9px] font-mono uppercase font-bold hover:bg-drip-coral transition-colors cursor-pointer"
+                  >
+                    + Bag
+                  </button>
                 </div>
               ))}
             </div>
@@ -1048,6 +1132,7 @@ export default function RunwayStage({
           isOpen={true}
           onClose={() => setDirectTryOnProduct(null)}
           productImage={directTryOnProduct.image}
+          productId={directTryOnProduct.id}
           brand={directTryOnProduct.brand}
           name={directTryOnProduct.name}
           price={directTryOnProduct.price}

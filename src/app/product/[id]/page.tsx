@@ -14,7 +14,8 @@ import {
   ShieldCheck, 
   Sparkles, 
   Box, 
-  Eye 
+  Eye,
+  X
 } from 'lucide-react';
 import AIFittingRoomModal from '@/components/AIFittingRoomModal';
 import Navbar from '@/components/Navbar';
@@ -23,6 +24,7 @@ import ProductCard from '@/components/ProductCard';
 import { useCartStore } from '@/store/cart';
 import { useStyleDNAStore } from '@/store/styleDNA';
 import { useProductStore } from '@/store/products';
+import { useUserStore } from '@/store/user';
 
 const COLOR_HEX_MAP: Record<string, string> = {
   white: '#FFFFFF',
@@ -75,11 +77,14 @@ export default function ProductDetail() {
 
   const { products } = useProductStore();
   
-  // Find product from dataset
-  const product = (isMounted ? products.find(p => p.id === id) : null) || products[0];
+  // Find exact product from dataset once mounted
+  const matchedProduct = isMounted ? products.find(p => p.id === id) : products.find(p => p.id === id);
+  const product = matchedProduct || products[0];
 
   const { addItem } = useCartStore();
   const { dna } = useStyleDNAStore();
+  const { wishlistIds, toggleWishlist } = useUserStore();
+  const isWished = matchedProduct ? wishlistIds.includes(matchedProduct.id) : false;
 
   const colors = product.colors || ['Default'];
   const sizes = product.sizes || ['One Size'];
@@ -89,14 +94,19 @@ export default function ProductDetail() {
     hex: getHexColor(c)
   }));
 
-  const mappedSizes = sizes.map((s, idx) => ({
+  const isInStock = (product.stock ?? 10) > 0;
+  const mappedSizes = sizes.map((s) => ({
     val: s,
-    available: idx !== 2 && idx !== 5 // simulate availability
+    available: isInStock
   }));
 
   const [selectedColor, setSelectedColor] = useState(mappedColors[0]);
-  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | null>(sizes[0] || null);
   const [showAIFit, setShowAIFit] = useState(false);
+  const [tryOnModalProduct, setTryOnModalProduct] = useState<any>(null);
+  const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const [showFabricViewer, setShowFabricViewer] = useState(false);
+  const [fabricTilt, setFabricTilt] = useState({ x: 0, y: 0 });
   const [cartAdded, setCartAdded] = useState(false);
 
   // Dynamic AI Size recommendation logic
@@ -151,6 +161,7 @@ export default function ProductDetail() {
   const handleAddToBag = () => {
     addItem({
       id: `${product.id}-${selectedSize || 'OneSize'}-${selectedColor.name}`,
+      productId: product.id,
       brand: product.brand,
       name: product.name,
       price: product.priceNumber,
@@ -165,6 +176,30 @@ export default function ProductDetail() {
     setCartAdded(true);
     setTimeout(() => setCartAdded(false), 3000);
   };
+
+  if (isMounted && !matchedProduct) {
+    return (
+      <main className="min-h-screen bg-white flex flex-col font-sans">
+        <Navbar />
+        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <span className="text-[10px] font-mono uppercase tracking-[0.3em] text-gray-400 mb-3">404 • CATALOG LOOKUP</span>
+          <h1 className="text-3xl font-display font-bold text-black mb-3">Product Not Found</h1>
+          <p className="text-xs text-gray-500 max-w-md mb-8">
+            This item is no longer listed in the active catalog or the link is invalid.
+          </p>
+          <div className="flex gap-3">
+            <Link href="/" className="px-6 py-3 bg-black text-white text-xs font-black uppercase tracking-widest rounded-full hover:bg-drip-coral transition-colors">
+              Return Home
+            </Link>
+            <Link href="/collections/mens" className="px-6 py-3 border border-gray-200 text-gray-700 text-xs font-black uppercase tracking-widest rounded-full hover:border-black transition-colors">
+              Explore Collections
+            </Link>
+          </div>
+        </div>
+        <Footer />
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-white pb-32 font-sans">
@@ -241,7 +276,11 @@ export default function ProductDetail() {
                 <div>
                    <div className="flex justify-between items-center mb-4">
                       <h3 className="text-[10px] font-black tracking-widest uppercase text-gray-400">Select Size</h3>
-                      <button className="text-[9px] font-bold text-[#0055A4] flex items-center underline tracking-widest uppercase">
+                      <button
+                        type="button"
+                        onClick={() => setShowSizeGuide(true)}
+                        className="text-[9px] font-bold text-[#0055A4] flex items-center underline tracking-widest uppercase cursor-pointer"
+                      >
                          <Ruler className="w-3.5 h-3.5 mr-1" /> Size Guide
                       </button>
                    </div>
@@ -280,14 +319,21 @@ export default function ProductDetail() {
                 <div className="flex gap-3 pt-4">
                    <button 
                      onClick={handleAddToBag}
-                     className={`flex-grow py-4 text-xs font-black tracking-widest uppercase transition-all rounded-2xl shadow-lg ${
+                     className={`flex-grow py-4 text-xs font-black tracking-widest uppercase transition-all rounded-2xl shadow-lg cursor-pointer ${
                        cartAdded ? 'bg-drip-green text-white' : 'bg-black text-white hover:bg-gray-800'
                      }`}
                    >
                      {cartAdded ? 'Added to Bag!' : 'Add to Bag'}
                    </button>
-                   <button className="w-14 border border-gray-200 flex items-center justify-center hover:bg-gray-50 transition-colors rounded-2xl">
-                      <Heart className="w-5 h-5 text-gray-400 hover:text-drip-coral" />
+                   <button
+                     type="button"
+                     onClick={() => toggleWishlist(product.id)}
+                     aria-label={isWished ? 'Remove from wishlist' : 'Add to wishlist'}
+                     className={`w-14 border flex items-center justify-center hover:bg-gray-50 transition-colors rounded-2xl cursor-pointer ${
+                       isWished ? 'border-drip-coral bg-drip-coral/5' : 'border-gray-200'
+                     }`}
+                   >
+                      <Heart className={`w-5 h-5 ${isWished ? 'text-drip-coral fill-drip-coral' : 'text-gray-400 hover:text-drip-coral'}`} />
                    </button>
                 </div>
 
@@ -319,7 +365,11 @@ export default function ProductDetail() {
               <li>• Double needle stitching for long-lasting durability</li>
               <li>• Premium dust bag and special packaging included</li>
            </ul>
-           <button className="w-full mt-6 py-3 bg-white border border-gray-200 text-[10px] font-black uppercase tracking-widest hover:border-black transition-colors flex items-center justify-center space-x-2 shadow-sm rounded-xl">
+           <button
+              type="button"
+              onClick={() => setShowFabricViewer(true)}
+              className="w-full mt-6 py-3 bg-white border border-gray-200 text-[10px] font-black uppercase tracking-widest hover:border-black transition-colors flex items-center justify-center space-x-2 shadow-sm rounded-xl cursor-pointer"
+           >
               <Eye className="w-4 h-4 text-drip-coral" />
               <span>Open 3D Fabric Viewer</span>
            </button>
@@ -371,7 +421,7 @@ export default function ProductDetail() {
               .filter(p => p.id !== product.id && (p.category === product.category || p.subcategory === product.subcategory))
               .slice(0, 4)
               .map(rel => (
-                <ProductCard key={rel.id} product={rel} onTryOn={() => setShowAIFit(true)} />
+                <ProductCard key={rel.id} product={rel} onTryOn={(chosen) => setTryOnModalProduct(chosen)} />
               ))}
           </div>
         </div>
@@ -379,14 +429,108 @@ export default function ProductDetail() {
 
       <Footer />
 
-      <AIFittingRoomModal 
-        isOpen={showAIFit} 
-        onClose={() => setShowAIFit(false)} 
-        productImage={images[0]} 
-        brand={product.brand}
-        name={product.name}
-        price={product.priceNumber}
-      />
+      {/* Size Guide Modal */}
+      {showSizeGuide && (
+        <div className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowSizeGuide(false)}>
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl border border-gray-100" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-5">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400">{product.subcategory} Chart</span>
+                <h3 className="text-lg font-black uppercase tracking-tight text-black">Atelier Size Guide</h3>
+              </div>
+              <button type="button" onClick={() => setShowSizeGuide(false)} className="p-2 rounded-full hover:bg-gray-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <table className="w-full text-left text-xs font-mono border-collapse">
+              <thead>
+                <tr className="border-b border-gray-200 text-[10px] text-gray-400 uppercase">
+                  <th className="py-2">Size</th>
+                  <th className="py-2">Chest / Waist</th>
+                  <th className="py-2">Shoulder / Inseam</th>
+                  <th className="py-2">Recommended Height</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-gray-700">
+                <tr><td className="py-2.5 font-bold">S / 30</td><td>38&quot; / 30&quot;</td><td>17.5&quot; / 30&quot;</td><td>165 - 172 cm</td></tr>
+                <tr><td className="py-2.5 font-bold">M / 32</td><td>40&quot; / 32&quot;</td><td>18.2&quot; / 31&quot;</td><td>173 - 179 cm</td></tr>
+                <tr><td className="py-2.5 font-bold">L / 34</td><td>42&quot; / 34&quot;</td><td>19.0&quot; / 32&quot;</td><td>180 - 186 cm</td></tr>
+                <tr><td className="py-2.5 font-bold">XL / 36</td><td>44&quot; / 36&quot;</td><td>19.8&quot; / 32.5&quot;</td><td>187+ cm</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive 3D Fabric Viewer Modal */}
+      {showFabricViewer && (
+        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setShowFabricViewer(false)}>
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl border border-gray-100 grid grid-cols-1 md:grid-cols-2 gap-6" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="aspect-[3/4] bg-gray-50 rounded-2xl relative overflow-hidden border border-gray-100 flex items-center justify-center cursor-crosshair"
+              style={{ perspective: '900px' }}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = ((e.clientX - rect.left) / rect.width - 0.5) * 18;
+                const y = ((e.clientY - rect.top) / rect.height - 0.5) * -18;
+                setFabricTilt({ x, y });
+              }}
+              onMouseLeave={() => setFabricTilt({ x: 0, y: 0 })}
+            >
+              <div
+                className="w-full h-full relative transition-transform duration-150 ease-out"
+                style={{ transform: `rotateY(${fabricTilt.x}deg) rotateX(${fabricTilt.y}deg) scale(1.06)` }}
+              >
+                <Image src={images[0]} alt={product.name} fill className="object-contain p-4" />
+              </div>
+              <span className="absolute bottom-3 left-3 text-[9px] font-mono uppercase tracking-widest bg-black/80 text-white px-2.5 py-1 rounded-full">
+                Move cursor to inspect 3D weave
+              </span>
+            </div>
+            <div className="flex flex-col justify-between">
+              <div>
+                <div className="flex justify-between items-start mb-4">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-drip-coral">{product.brand}</span>
+                    <h3 className="text-xl font-black uppercase text-black">{product.name}</h3>
+                  </div>
+                  <button type="button" onClick={() => setShowFabricViewer(false)} className="p-2 rounded-full hover:bg-gray-100">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="space-y-3 text-xs border-t border-gray-100 pt-4">
+                  <div className="flex justify-between"><span className="text-gray-400 font-mono">MATERIAL</span><span className="font-bold text-black">{product.material || 'Heavyweight Cotton'}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-400 font-mono">FIT SPEC</span><span className="font-bold text-black">{product.fit || 'Structured Cut'}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-400 font-mono">STITCHING</span><span className="font-bold text-black">Dual-Needle Reinforced</span></div>
+                  <div className="flex justify-between"><span className="text-gray-400 font-mono">STOCK</span><span className="font-bold text-emerald-700">{product.stock ?? 10} Units Available</span></div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowFabricViewer(false);
+                  setShowAIFit(true);
+                }}
+                className="w-full mt-6 py-3.5 bg-black text-white rounded-full text-xs font-black uppercase tracking-widest hover:bg-drip-coral transition-colors cursor-pointer"
+              >
+                Try On This Garment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(showAIFit || tryOnModalProduct) && (
+        <AIFittingRoomModal 
+          isOpen={true} 
+          onClose={() => { setShowAIFit(false); setTryOnModalProduct(null); }} 
+          productImage={tryOnModalProduct ? tryOnModalProduct.image : images[0]} 
+          productId={tryOnModalProduct ? tryOnModalProduct.id : product.id}
+          brand={tryOnModalProduct ? tryOnModalProduct.brand : product.brand}
+          name={tryOnModalProduct ? tryOnModalProduct.name : product.name}
+          price={tryOnModalProduct ? tryOnModalProduct.priceNumber : product.priceNumber}
+        />
+      )}
     </main>
   );
 }

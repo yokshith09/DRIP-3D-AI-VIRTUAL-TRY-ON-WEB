@@ -19,7 +19,7 @@ import { useChatStore } from '@/store/chat';
 import { useStyleDNAStore } from '@/store/styleDNA';
 import { useVoiceInput } from '@/hooks/useVoiceInput';
 import { useVoiceOutput } from '@/hooks/useVoiceOutput';
-import { PRODUCTS } from '@/data/products';
+import { useProductStore } from '@/store/products';
 
 const SUGGESTIONS = [
   "Suggest a summer street look for me.",
@@ -39,6 +39,7 @@ export default function ShopperAI() {
   } = useChatStore();
   
   const { dna } = useStyleDNAStore();
+  const { products } = useProductStore();
   const { startListening, stopListening, isListening, transcript, error: voiceInputError } = useVoiceInput();
   const { speak, stop: stopSpeaking, isSpeaking, isSupported: isTtsSupported } = useVoiceOutput();
   
@@ -67,10 +68,10 @@ export default function ShopperAI() {
   }, [voiceOutputEnabled, stopSpeaking]);
 
   const extractProductIds = (text: string): string[] => {
-    const regex = /\[RECOMMEND:\s*([a-zA-Z0-9\s,]+)\]/i;
+    const regex = /\[RECOMMEND:\s*([a-zA-Z0-9_\-\s,]+)\]/i;
     const match = text.match(regex);
     if (match && match[1]) {
-      return match[1].split(',').map(id => id.trim());
+      return match[1].split(',').map(id => id.trim()).filter(Boolean);
     }
     return [];
   };
@@ -273,7 +274,7 @@ export default function ShopperAI() {
           const isUser = msg.sender === 'user';
           // Match recommended product objects
           const suggestedIds = msg.suggestedProducts || [];
-          const matchedProducts = PRODUCTS.filter(p => suggestedIds.includes(p.id));
+          const matchedProducts = products.filter(p => suggestedIds.includes(p.id));
 
           return (
             <div 

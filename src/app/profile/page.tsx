@@ -7,6 +7,7 @@ import { ChevronRight, Package, Heart, RefreshCcw, Bell, Settings, Ruler, Sparkl
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { useUserStore } from '@/store/user';
 
 const MENU_ITEMS = [
   { group: 'Shopping Overview', items: [
@@ -33,12 +34,11 @@ const MENU_ITEMS = [
 
 export default function Profile() {
   const router = useRouter();
+  const { profileName, setProfileName, coins } = useUserStore();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [customName, setCustomName] = useState('');
-  const [savedName, setSavedName] = useState('');
-  const [activeToggle, setActiveToggle] = useState(false);
 
   useEffect(() => {
     const checkUser = async () => {
@@ -77,7 +77,7 @@ export default function Profile() {
   }
 
   const baseName = user?.email?.split('@')[0] || 'Member';
-  const displayTitle = savedName || baseName;
+  const displayTitle = profileName || baseName;
 
   return (
     <main className="min-h-screen bg-gray-50 pb-32">
@@ -103,8 +103,8 @@ export default function Profile() {
                        autoFocus
                      />
                      <button 
-                       onClick={() => { setSavedName(customName); setIsEditing(false); }} 
-                       className="text-[10px] font-black text-white bg-black hover:bg-gray-800 px-4 py-2 rounded-md uppercase transition-colors"
+                       onClick={() => { setProfileName(customName.trim()); setIsEditing(false); }} 
+                       className="text-[10px] font-black text-white bg-black hover:bg-gray-800 px-4 py-2 rounded-md uppercase transition-colors cursor-pointer"
                      >
                        Save
                      </button>
@@ -114,27 +114,27 @@ export default function Profile() {
                  )}
                  <p className="text-xs font-bold text-gray-400 uppercase tracking-[0.2em] mt-2">ELITE MEMBER • {user?.email}</p>
                  <div className="mt-4 flex space-x-4 justify-center md:justify-start">
-                    <button onClick={() => { setIsEditing(!isEditing); if(!isEditing) setCustomName(displayTitle); }} className="text-[10px] font-black text-[#0055A4] uppercase tracking-widest hover:underline decoration-2">
+                    <button onClick={() => { setIsEditing(!isEditing); if(!isEditing) setCustomName(displayTitle); }} className="text-[10px] font-black text-[#0055A4] uppercase tracking-widest hover:underline decoration-2 cursor-pointer">
                       {isEditing ? 'Cancel Edit' : 'Edit Profile'}
                     </button>
-                    <button className="text-[10px] font-black text-gray-400 uppercase tracking-widest hover:underline decoration-2">Privacy Policy</button>
+                    <Link href="/profile/security" className="text-[10px] font-black text-gray-400 uppercase tracking-widest hover:underline decoration-2">Security &amp; Privacy</Link>
                  </div>
               </div>
            </div>
            
            <div className="flex flex-col items-center md:items-end space-y-2">
               <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">REGISTERED SECURELY VIA SUPABASE</div>
-              <button 
-                onClick={() => setActiveToggle(!activeToggle)}
-                className={`px-8 py-3 text-[10px] font-black uppercase tracking-[0.2em] transition-all shadow-sm ${activeToggle ? 'bg-drip-green text-white hover:bg-green-600' : 'bg-black text-white hover:bg-gray-800'}`}
+              <Link 
+                href="/profile/coins"
+                className="px-8 py-3 text-[10px] font-black uppercase tracking-[0.2em] transition-all shadow-sm bg-black text-white hover:bg-drip-coral"
               >
-                 {activeToggle ? 'PROFILE ACTIVATED ✓' : 'ACTIVE PROFILE'}
-              </button>
+                 {coins} DRIP COINS ACTIVE
+              </Link>
            </div>
         </div>
 
         <div className="max-w-4xl mx-auto flex flex-col gap-10">
-          {MENU_ITEMS.filter(group => group.group !== 'Atelier Administrator Controls' || user?.email === 'admin@drip.com').map((group, idx) => (
+          {MENU_ITEMS.filter(group => group.group !== 'Atelier Administrator Controls' || user?.email?.toLowerCase() === 'admin@drip.com').map((group, idx) => (
             <div key={idx}>
               <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em] mb-6 pl-2">{group.group}</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -1,19 +1,29 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ChevronLeft, Bell, Shield, Tag, Package, Check } from 'lucide-react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { useUserStore } from '@/store/user';
 
 export default function Notifications() {
-  const [orders, setOrders] = useState(true);
-  const [drops, setDrops] = useState(true);
-  const [dnaAlerts, setDnaAlerts] = useState(false);
-  const [security, setSecurity] = useState(true);
+  const { notificationPrefs, setNotificationPrefs } = useUserStore();
+  const [orders, setOrders] = useState(notificationPrefs.orders);
+  const [drops, setDrops] = useState(notificationPrefs.drops);
+  const [dnaAlerts, setDnaAlerts] = useState(notificationPrefs.dnaAlerts);
+  const [security, setSecurity] = useState(notificationPrefs.security);
   const [saved, setSaved] = useState(false);
 
+  useEffect(() => {
+    setOrders(notificationPrefs.orders);
+    setDrops(notificationPrefs.drops);
+    setDnaAlerts(notificationPrefs.dnaAlerts);
+    setSecurity(notificationPrefs.security);
+  }, [notificationPrefs]);
+
   const handleSave = () => {
+    setNotificationPrefs({ orders, drops, dnaAlerts, security });
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
@@ -39,7 +49,6 @@ export default function Notifications() {
           </h3>
 
           <div className="space-y-6 divide-y divide-gray-50">
-            {/* Toggles */}
             <div className="flex items-center justify-between py-4 first:pt-0">
               <div className="flex items-start space-x-4">
                 <div className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-gray-500 shrink-0">
@@ -52,7 +61,7 @@ export default function Notifications() {
               </div>
               <button 
                 onClick={() => setOrders(!orders)}
-                className={`w-12 h-6 rounded-full p-1 transition-all ${orders ? 'bg-black' : 'bg-gray-200'}`}
+                className={`w-12 h-6 rounded-full p-1 transition-all cursor-pointer ${orders ? 'bg-black' : 'bg-gray-200'}`}
               >
                 <div className={`w-4 h-4 bg-white rounded-full transition-transform ${orders ? 'translate-x-6' : 'translate-x-0'}`}></div>
               </button>
@@ -70,7 +79,7 @@ export default function Notifications() {
               </div>
               <button 
                 onClick={() => setDrops(!drops)}
-                className={`w-12 h-6 rounded-full p-1 transition-all ${drops ? 'bg-black' : 'bg-gray-200'}`}
+                className={`w-12 h-6 rounded-full p-1 transition-all cursor-pointer ${drops ? 'bg-black' : 'bg-gray-200'}`}
               >
                 <div className={`w-4 h-4 bg-white rounded-full transition-transform ${drops ? 'translate-x-6' : 'translate-x-0'}`}></div>
               </button>
@@ -88,7 +97,7 @@ export default function Notifications() {
               </div>
               <button 
                 onClick={() => setDnaAlerts(!dnaAlerts)}
-                className={`w-12 h-6 rounded-full p-1 transition-all ${dnaAlerts ? 'bg-black' : 'bg-gray-200'}`}
+                className={`w-12 h-6 rounded-full p-1 transition-all cursor-pointer ${dnaAlerts ? 'bg-black' : 'bg-gray-200'}`}
               >
                 <div className={`w-4 h-4 bg-white rounded-full transition-transform ${dnaAlerts ? 'translate-x-6' : 'translate-x-0'}`}></div>
               </button>
@@ -106,7 +115,7 @@ export default function Notifications() {
               </div>
               <button 
                 onClick={() => setSecurity(!security)}
-                className={`w-12 h-6 rounded-full p-1 transition-all ${security ? 'bg-black' : 'bg-gray-200'}`}
+                className={`w-12 h-6 rounded-full p-1 transition-all cursor-pointer ${security ? 'bg-black' : 'bg-gray-200'}`}
               >
                 <div className={`w-4 h-4 bg-white rounded-full transition-transform ${security ? 'translate-x-6' : 'translate-x-0'}`}></div>
               </button>
@@ -124,7 +133,7 @@ export default function Notifications() {
             </div>
             <button 
               onClick={handleSave}
-              className="bg-black text-white text-[10px] font-black uppercase tracking-widest px-8 py-3 rounded-full hover:bg-gray-800 transition-colors shadow-sm"
+              className="bg-black text-white text-[10px] font-black uppercase tracking-widest px-8 py-3 rounded-full hover:bg-gray-800 transition-colors shadow-sm cursor-pointer"
             >
               Save Preferences
             </button>

@@ -1,43 +1,48 @@
 'use client';
 
-import { useState } from 'react';
-import { ChevronLeft, Trash2, ShoppingBag, Sparkles, Scissors, Grid, Layers } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { ChevronLeft, Trash2, ShoppingBag, Scissors, Grid, Layers, Check } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WardrobeRail from '@/components/WardrobeRail';
-import { PRODUCTS } from '@/data/products';
+import { useProductStore } from '@/store/products';
 import { useCartStore } from '@/store/cart';
+import { useUserStore } from '@/store/user';
 import AIFittingRoomModal from '@/components/AIFittingRoomModal';
 
 export default function Wishlist() {
   const { addItem } = useCartStore();
-  const [wishlistItems, setWishlistItems] = useState(() => {
-    return PRODUCTS.filter(p => ['bh-buck-bk', 'bh-pexo-gr', 'bh-everlys-ol', 'bh-elbrus-1'].includes(p.id));
-  });
+  const { products } = useProductStore();
+  const { wishlistIds, removeFromWishlist } = useUserStore();
+
+  const wishlistItems = useMemo(
+    () => products.filter((p) => wishlistIds.includes(p.id)),
+    [products, wishlistIds]
+  );
 
   const [activeTryOnProduct, setActiveTryOnProduct] = useState<any>(null);
   const [viewMode, setViewMode] = useState<'rail' | 'grid'>('rail');
-
-  const handleRemove = (id: string) => {
-    setWishlistItems(prev => prev.filter(item => item.id !== id));
-  };
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const handleAddToCart = (product: any) => {
+    const defaultSize = product.sizes?.[0] || 'M';
     addItem({
-      id: `${product.id}-default-OneSize`,
+      id: `${product.id}-${defaultSize}`,
+      productId: product.id,
       brand: product.brand,
       name: product.name,
       price: product.priceNumber,
       originalPrice: product.originalPriceNumber,
-      size: 'M',
+      size: defaultSize,
       color: product.colors?.[0] || 'Default',
       qty: 1,
       image: product.image,
       inStock: true
     });
-    alert(`${product.name} added to cart!`);
+    setToastMsg(`${product.name} added to bag`);
+    setTimeout(() => setToastMsg(null), 2500);
   };
 
   return (
@@ -55,7 +60,7 @@ export default function Wishlist() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 pb-4 border-b border-gray-200">
           <div>
             <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-gray-400 block mb-1">
-              PERSONAL CURATION
+              PERSONAL CURATION ({wishlistItems.length})
             </span>
             <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight text-black font-display">
               My Wishlist
@@ -119,15 +124,17 @@ export default function Wishlist() {
                 
                 {/* Image Container */}
                 <div className="w-full aspect-[4/5] bg-gray-50 relative p-4 mb-2 overflow-hidden">
-                  <Image 
-                    src={product.image} 
-                    alt={product.name} 
-                    fill 
-                    className="object-cover mix-blend-multiply opacity-90 group-hover:scale-102 transition-transform duration-500" 
-                  />
+                  <Link href={`/product/${product.id}`} className="absolute inset-0 z-0">
+                    <Image 
+                      src={product.image} 
+                      alt={product.name} 
+                      fill 
+                      className="object-cover mix-blend-multiply opacity-90 group-hover:scale-102 transition-transform duration-500" 
+                    />
+                  </Link>
                   <button 
-                    onClick={() => handleRemove(product.id)}
-                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-400 hover:text-red-500 border border-gray-100 transition-colors z-20"
+                    onClick={() => removeFromWishlist(product.id)}
+                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-400 hover:text-red-500 border border-gray-100 transition-colors z-20 cursor-pointer"
                     title="Remove from Wishlist"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -139,8 +146,8 @@ export default function Wishlist() {
 
                 {/* Details */}
                 <div className="px-4 pb-4 pt-2 flex-grow flex flex-col justify-between">
-                  <div>
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{product.brand}</span>
+                  <Link href={`/product/${product.id}`} className="hover:underline">
+                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">{product.brand}</span>
                     <h3 className="text-xs font-semibold text-gray-800 truncate mb-1 leading-snug">{product.name}</h3>
                     <div className="flex items-center space-x-2 mt-1">
                       <span className="text-xs font-black text-black">{product.price}</span>
@@ -148,20 +155,20 @@ export default function Wishlist() {
                         <span className="text-[10px] text-gray-400 line-through font-semibold">{product.originalPrice}</span>
                       )}
                     </div>
-                  </div>
+                  </Link>
 
                   {/* Actions */}
                   <div className="flex flex-col gap-2 mt-4">
                     <button 
                       onClick={() => setActiveTryOnProduct(product)}
-                      className="w-full py-2 bg-gray-50 hover:bg-black hover:text-white border border-gray-150 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center space-x-1.5"
+                      className="w-full py-2 bg-gray-50 hover:bg-black hover:text-white border border-gray-150 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center space-x-1.5 cursor-pointer"
                     >
                       <Scissors className="w-3.5 h-3.5" />
                       <span>AI Try-On</span>
                     </button>
                     <button 
                       onClick={() => handleAddToCart(product)}
-                      className="w-full py-2 bg-black hover:bg-gray-800 text-white text-[9px] font-black uppercase tracking-widest rounded-xl transition-colors flex items-center justify-center space-x-1.5"
+                      className="w-full py-2 bg-black hover:bg-gray-800 text-white text-[9px] font-black uppercase tracking-widest rounded-xl transition-colors flex items-center justify-center space-x-1.5 cursor-pointer"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
                       <span>Add to Bag</span>
@@ -186,6 +193,13 @@ export default function Wishlist() {
           name={activeTryOnProduct.name}
           price={activeTryOnProduct.priceNumber}
         />
+      )}
+
+      {toastMsg && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[130] bg-black text-white text-xs font-mono py-2.5 px-6 rounded-full shadow-2xl flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-400" />
+          <span>{toastMsg}</span>
+        </div>
       )}
     </main>
   );

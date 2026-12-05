@@ -1,9 +1,11 @@
 'use client';
 
-import { ChevronLeft, Coins, Award, HelpCircle, ArrowUpRight, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronLeft, Coins, Award, TrendingUp, Check } from 'lucide-react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { useUserStore } from '@/store/user';
 
 const TRANSACTIONS = [
   { id: 'tx-1', type: 'Credit', desc: 'Onboarding Style DNA Reward', date: 'June 10, 2026', amount: '+100 Coins', color: 'text-green-600' },
@@ -12,12 +14,26 @@ const TRANSACTIONS = [
 ];
 
 const REWARDS = [
-  { title: '₹ 500 Gift Voucher', price: '200 Coins', code: 'DRIP500', active: true },
-  { title: 'Free Express Delivery', price: '100 Coins', code: 'EXPRESSFREE', active: true },
-  { title: '15% Off Cart Discount', price: '300 Coins', code: 'DRIP15', active: false }
+  { title: '₹ 500 Gift Voucher', price: '200 Coins', cost: 200, code: 'DRIP500' },
+  { title: 'Free Express Delivery', price: '100 Coins', cost: 100, code: 'EXPRESSFREE' },
+  { title: '15% Off Cart Discount', price: '300 Coins', cost: 300, code: 'DRIP15' }
 ];
 
 export default function DripCoins() {
+  const { coins, unlockedCodes, unlockReward } = useUserStore();
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const handleUnlock = (code: string, cost: number) => {
+    const ok = unlockReward(code, cost);
+    if (ok) {
+      if (navigator?.clipboard) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+      setToastMsg(`Code ${code} unlocked and copied! Apply in your Bag.`);
+      setTimeout(() => setToastMsg(null), 3500);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-gray-50 pb-32">
       <Navbar />
@@ -48,10 +64,10 @@ export default function DripCoins() {
             </div>
             <div>
               <span className="text-5xl font-display font-black text-white flex items-baseline">
-                240
+                {coins}
                 <span className="text-xs font-bold text-gray-400 ml-2 uppercase tracking-widest font-sans">Coins</span>
               </span>
-              <p className="text-[10px] text-gray-400 mt-2 font-medium">Equates to ₹ 240 cashback credits. Ready to spend.</p>
+              <p className="text-[10px] text-gray-400 mt-2 font-medium">Equates to ₹ {coins} cashback credits. Ready to spend.</p>
             </div>
           </div>
 
@@ -77,32 +93,38 @@ export default function DripCoins() {
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {REWARDS.map(reward => (
-              <div 
-                key={reward.title} 
-                className={`border rounded-2xl p-4 flex flex-col justify-between min-h-[140px] transition-all ${
-                  reward.active ? 'border-gray-150 bg-white hover:border-black' : 'border-gray-100 bg-gray-50/50 opacity-60'
-                }`}
-              >
-                <div>
-                  <h4 className="text-xs font-bold text-black leading-snug">{reward.title}</h4>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-drip-gold mt-1 block">
-                    {reward.price}
-                  </span>
-                </div>
-                <button 
-                  disabled={!reward.active}
-                  onClick={() => alert(`Unlocked coupon! Use code: ${reward.code}`)}
-                  className={`w-full py-2 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all ${
-                    reward.active 
-                      ? 'bg-black text-white hover:bg-gray-800' 
-                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+            {REWARDS.map(reward => {
+              const isUnlocked = unlockedCodes.includes(reward.code);
+              const canAfford = coins >= reward.cost || isUnlocked;
+              return (
+                <div 
+                  key={reward.title} 
+                  className={`border rounded-2xl p-4 flex flex-col justify-between min-h-[140px] transition-all ${
+                    canAfford ? 'border-gray-150 bg-white hover:border-black' : 'border-gray-100 bg-gray-50/50 opacity-60'
                   }`}
                 >
-                  {reward.active ? 'Unlock Code' : 'Insufficient Coins'}
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <h4 className="text-xs font-bold text-black leading-snug">{reward.title}</h4>
+                    <span className="text-[9px] font-black uppercase tracking-widest text-drip-gold mt-1 block">
+                      {isUnlocked ? `Code: ${reward.code}` : reward.price}
+                    </span>
+                  </div>
+                  <button 
+                    disabled={!canAfford}
+                    onClick={() => handleUnlock(reward.code, reward.cost)}
+                    className={`w-full py-2 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all ${
+                      isUnlocked
+                        ? 'bg-emerald-600 text-white cursor-pointer'
+                        : canAfford 
+                        ? 'bg-black text-white hover:bg-gray-800 cursor-pointer' 
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
+                  >
+                    {isUnlocked ? 'Copy Code' : canAfford ? 'Unlock Code' : 'Insufficient Coins'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -126,6 +148,13 @@ export default function DripCoins() {
 
       </div>
       <Footer />
+
+      {toastMsg && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[130] bg-black text-white text-xs font-mono py-2.5 px-6 rounded-full shadow-2xl flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-400" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </main>
   );
 }

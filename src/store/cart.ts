@@ -5,9 +5,11 @@ import { createClient } from '@/lib/supabase/client';
 
 interface CartStore {
   items: CartItem[];
+  appliedCoupon: string | null;
   addItem: (item: CartItem) => void;
   removeItem: (id: string | number) => void;
   updateQty: (id: string | number, qty: number) => void;
+  applyCoupon: (code: string | null) => void;
   clearCart: () => void;
 }
 
@@ -31,6 +33,7 @@ export const useCartStore = create<CartStore>()(
   persist(
     (set) => ({
       items: [],
+      appliedCoupon: null,
       
       addItem: (item) => set((state) => {
         let newItems;
@@ -61,10 +64,12 @@ export const useCartStore = create<CartStore>()(
         syncToSupabase(newItems);
         return { items: newItems };
       }),
+
+      applyCoupon: (appliedCoupon) => set({ appliedCoupon }),
       
-      clearCart: () => set((state) => {
+      clearCart: () => set(() => {
         syncToSupabase([]);
-        return { items: [] };
+        return { items: [], appliedCoupon: null };
       }),
     }),
     {

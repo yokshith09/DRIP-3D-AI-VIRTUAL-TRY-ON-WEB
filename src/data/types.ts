@@ -46,6 +46,7 @@ export interface StyleDNA {
 
 export interface CartItem {
   id: string | number;
+  productId?: string;
   brand: string;
   name: string;
   price: number;

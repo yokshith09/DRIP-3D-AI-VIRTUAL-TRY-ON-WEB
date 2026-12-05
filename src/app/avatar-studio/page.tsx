@@ -153,10 +153,9 @@ function AvatarStudioInner() {
       setFittedResult(data.resultUrl || product.image);
       setFittingStatus('done');
     } catch (err: any) {
-      console.warn('Fitting fallback engaged:', err.message);
-      // Fallback to displaying product on model seamlessly
-      setFittedResult(product.image);
-      setFittingStatus('done');
+      console.error('[AVATAR STUDIO] Try-On error:', err.message);
+      setFitError(err.message || 'Virtual try-on failed. Please retry or sign in.');
+      setFittingStatus('error');
     }
   };
 
@@ -164,6 +163,7 @@ function AvatarStudioInner() {
     if (!activeProduct) return;
     addItem({
       id: `${activeProduct.id}-M`,
+      productId: activeProduct.id,
       brand: activeProduct.brand,
       name: activeProduct.name,
       price: activeProduct.priceNumber || parseInt(String(activeProduct.price).replace(/[^\d]/g, ''), 10) || 1699,
@@ -382,6 +382,22 @@ function AvatarStudioInner() {
                 <div className="flex flex-col items-center justify-center text-center p-6">
                   <User className="w-16 h-16 text-white/20 mb-4" />
                   <p className="text-xs text-white/50 uppercase tracking-widest font-bold">Select a model to begin</p>
+                </div>
+              )}
+
+              {/* Fitting Room Error Overlay */}
+              {fittingStatus === 'error' && fitError && (
+                <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 z-30">
+                  <p className="text-xs font-bold text-red-400 uppercase tracking-wider mb-3 max-w-xs">{fitError}</p>
+                  {activeProduct && (
+                    <button
+                      type="button"
+                      onClick={() => triggerFitting(activeProduct)}
+                      className="px-5 py-2 bg-white text-black rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-drip-coral hover:text-white transition-colors cursor-pointer"
+                    >
+                      Retry Fitting
+                    </button>
+                  )}
                 </div>
               )}
 

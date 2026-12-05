@@ -22,6 +22,7 @@ const StyleDNAOnboarding = dynamic(() => import('@/components/StyleDNAOnboarding
 export default function StyleDNAPage() {
   const { dna, resetDNA } = useStyleDNAStore();
   const [mounted, setMounted] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -78,13 +79,14 @@ export default function StyleDNAPage() {
         <button 
           onClick={() => {
             if (typeof navigator !== 'undefined') {
-              navigator.clipboard.writeText(window.location.href);
-              alert('Style DNA Link copied to clipboard!');
+              navigator.clipboard.writeText(window.location.href).catch(() => {});
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
             }
           }}
-          className="p-2 -mr-2 text-gray-600 hover:text-black transition-colors"
+          className="p-2 -mr-2 text-gray-600 hover:text-black transition-colors flex items-center gap-1 cursor-pointer"
         >
-          <Share2 className="w-5 h-5" />
+          {copied ? <span className="text-[9px] font-black uppercase text-emerald-600">Copied</span> : <Share2 className="w-5 h-5" />}
         </button>
       </header>
 

@@ -37,13 +37,14 @@ export default function AdminDashboard() {
   
   const [searchQuery, setSearchQuery] = useState('');
   const [formSuccess, setFormSuccess] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Authentication logic via Supabase
   useEffect(() => {
     const checkAuth = async () => {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user || user.email !== 'admin@drip.com') {
+      if (!user || user.email?.toLowerCase() !== 'admin@drip.com') {
         router.push('/');
       } else {
         setIsAuthenticated(true);
@@ -87,9 +88,10 @@ export default function AdminDashboard() {
   const handleAddProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !brand || !price || !image) {
-      alert('Please fill out all required fields.');
+      setFormError('Please fill out all required fields.');
       return;
     }
+    setFormError(null);
 
     const priceNum = parseInt(price.replace(/[^\d]/g, ''), 10) || 1999;
     const originalPriceNum = Math.round(priceNum * 1.25);
@@ -393,6 +395,12 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              {formError && (
+                <div className="bg-red-50 text-red-700 border border-red-200 px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider">
+                  {formError}
+                </div>
+              )}
+
               {formSuccess && (
                 <div className="bg-drip-green/10 text-drip-green border border-drip-green/20 px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center space-x-1.5 animate-pulse">
                   <Check className="w-4 h-4" /> <span>Product Added Successfully!</span>
@@ -557,8 +565,8 @@ export default function AdminDashboard() {
                                   <td className="p-4 font-bold text-gray-800">{u.email}</td>
                                   <td className="p-4 text-gray-500 font-medium">{new Date(u.created_at).toLocaleDateString()}</td>
                                   <td className="p-4 text-center">
-                                     <span className={`px-2 py-1 rounded-md font-black ${u.tryons_used >= 2 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
-                                        {u.tryons_used} / 2
+                                     <span className={`px-2 py-1 rounded-md font-black ${u.tryons_used >= 5 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+                                        {u.tryons_used} / 5
                                      </span>
                                   </td>
                                </tr>

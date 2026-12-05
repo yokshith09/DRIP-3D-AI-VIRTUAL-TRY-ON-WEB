@@ -1,11 +1,18 @@
+'use client';
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { Heart, Star, Sparkles } from 'lucide-react';
 import { Product } from '@/data/types';
+import { useUserStore } from '@/store/user';
 
 export type { Product };
 
 export default function ProductCard({ product, onTryOn }: { product: Product; onTryOn?: (product: Product) => void }) {
+  const wishlistIds = useUserStore((s) => s.wishlistIds);
+  const toggleWishlist = useUserStore((s) => s.toggleWishlist);
+  const isWished = wishlistIds.includes(product.id);
+
   return (
     <div className="group relative flex flex-col bg-white border border-[#e4e4e4] hover:border-black hover:shadow-[0_12px_36px_rgba(0,0,0,0.08)] transition-all duration-300 rounded-2xl overflow-hidden h-full">
       {/* Image Area */}
@@ -17,14 +24,18 @@ export default function ProductCard({ product, onTryOn }: { product: Product; on
         
         {/* Wishlist Button (Top-Right) */}
         <button 
+          type="button"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            toggleWishlist(product.id);
           }}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-md shadow-sm flex items-center justify-center text-gray-400 hover:text-drip-coral z-30 transition-colors border border-gray-100" 
-          aria-label="Add to wishlist"
+          className={`absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-md shadow-sm flex items-center justify-center z-30 transition-colors border border-gray-100 cursor-pointer ${
+            isWished ? 'text-drip-coral' : 'text-gray-400 hover:text-drip-coral'
+          }`} 
+          aria-label={isWished ? 'Remove from wishlist' : 'Add to wishlist'}
         >
-          <Heart className="w-3.5 h-3.5" />
+          <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-drip-coral text-drip-coral' : ''}`} />
         </button>
         
         {/* Rating Badge */}

@@ -1,9 +1,32 @@
 import { NextResponse } from 'next/server';
 import { retrieveProducts } from '@/lib/rag';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export async function POST(req: Request) {
   try {
-    const { messages, styleDNA } = await req.json();
+    const clientIp = getClientIp(req);
+    const rateLimit = checkRateLimit(`chat:${clientIp}`, 20, 60 * 1000);
+    if (!rateLimit.success) {
+      return NextResponse.json(
+        { error: 'Too many stylist messages. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': Math.ceil(rateLimit.resetMs / 1000).toString() } }
+      );
+    }
+
+    const body = await req.json();
+    const rawMessages = body?.messages;
+    const styleDNA = body?.styleDNA;
+
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+      return NextResponse.json({ error: 'Valid messages array is required.' }, { status: 400 });
+    }
+
+    // Bound history size & individual message length to prevent prompt flooding / DoS
+    const messages = rawMessages.slice(-20).map((m: any) => ({
+      ...m,
+      text: typeof m?.text === 'string' ? m.text.slice(0, 2000) : '',
+      content: typeof m?.content === 'string' ? m.content.slice(0, 2000) : '',
+    }));
 
     // Extract the latest query from user messages to fetch relevant items
     const userMessages = messages.filter((m: any) => m.sender === 'user' || m.role === 'user');

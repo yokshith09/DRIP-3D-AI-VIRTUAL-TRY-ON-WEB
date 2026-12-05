@@ -80,9 +80,9 @@ export async function middleware(request: NextRequest) {
       url.searchParams.set('redirect', pathname.slice(1));
       return redirectWithCookies(url);
     }
-  } else {
-    // For non-protected routes, just use getSession to refresh the token if needed
-    await supabase.auth.getSession();
+  } else if (request.cookies.getAll().some(c => c.name.startsWith('sb-'))) {
+    // Only refresh verified auth state when a Supabase auth cookie exists
+    await supabase.auth.getUser();
   }
 
   return supabaseResponse;

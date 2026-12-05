@@ -181,6 +181,9 @@ test('security - constant-time HMAC payment signature verification', () => {
 });
 
 import { checkRateLimit } from '../src/lib/rateLimit';
+import { resolveSafePublicPath } from '../src/app/api/try-on/route';
+import { calculateCouponDiscount } from '../src/store/user';
+import { PRODUCTS } from '../src/data/products';
 
 test('security - sliding window rate limiter throttles excessive requests', () => {
   const testKey = `test-ip-${Date.now()}`;
@@ -199,4 +202,52 @@ test('security - sliding window rate limiter throttles excessive requests', () =
   assert.equal(r4.success, false);
   assert.equal(r4.remaining, 0);
   assert.ok(r4.resetMs > 0);
+});
+
+test('security - resolveSafePublicPath blocks directory traversal and non-image files', () => {
+  const pubDir = 'E:\\PROJECTS\\drip-app\\public';
+  assert.ok(resolveSafePublicPath(pubDir, '/mens_cover.png') !== null);
+  assert.ok(resolveSafePublicPath(pubDir, '/images/hero/drip-hero.png') !== null);
+
+  // Path traversal attempts must return null
+  assert.equal(resolveSafePublicPath(pubDir, '/../.env.local'), null);
+  assert.equal(resolveSafePublicPath(pubDir, '/../../package.json'), null);
+  assert.equal(resolveSafePublicPath(pubDir, '/images/../../.env'), null);
+
+  // Non-image files inside public must also be rejected
+  assert.equal(resolveSafePublicPath(pubDir, '/robots.txt'), null);
+});
+
+test('security - isPrivateIP blocks extended IPv6 ULA and bracketed hostnames', () => {
+  assert.equal(isPrivateIP('[::1]'), true);
+  assert.equal(isPrivateIP('fd12:3456:789a::1'), true);
+  assert.equal(isPrivateIP('fc00::1'), true);
+  assert.equal(isPrivateIP('fe90::1'), true);
+  assert.equal(isPrivateIP('198.18.0.1'), true);
+  assert.equal(isPrivateIP('192.0.0.1'), true);
+});
+
+test('commerce - calculateCouponDiscount enforces minimums and calculates INR discounts', () => {
+  assert.equal(calculateCouponDiscount(3000, 'DRIP500'), 500);
+  assert.equal(calculateCouponDiscount(1500, 'DRIP500'), 0); // Below ₹2,000 minimum
+  assert.equal(calculateCouponDiscount(2000, 'drip15'), 300);
+  assert.equal(calculateCouponDiscount(2000, 'INVALID'), 0);
+});
+
+test('catalog - all 18 3D runway showcase products exist in active catalog with INR pricing', () => {
+  const runwayIds = [
+    'dr-knit-01', 'dr-denim-01', 'dr-snk-01',
+    'dr-tee-02', 'dr-pant-02', 'dr-snk-02',
+    'dr-hoodie-03', 'dr-denim-03', 'dr-snk-03',
+    'dr-knit-04', 'dr-denim-04', 'dr-snk-04',
+    'dr-tee-05', 'dr-pant-05', 'dr-snk-05',
+    'dr-knit-06', 'dr-denim-06', 'dr-snk-06',
+  ];
+  const productMap = new Map(PRODUCTS.map((p) => [p.id, p]));
+  for (const id of runwayIds) {
+    const prod = productMap.get(id);
+    assert.ok(prod, `Expected runway product ${id} to exist in catalog`);
+    assert.ok(prod.price.startsWith('₹'), `Expected ${id} price in INR`);
+    assert.ok(prod.priceNumber > 0);
+  }
 });

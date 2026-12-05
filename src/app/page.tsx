@@ -23,10 +23,10 @@ const MAIN_COLLECTIONS = [
 ];
 
 const ACCESSORIES_COLLECTIONS = [
-  { name: 'Chronograph Watches', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/2025/FEBRUARY/26/zsn4qxU9_f2557c67ad884b24a01b6110c0398d0c.jpg', href: '/collections/accessories', count: '14 Products' },
-  { name: 'Premium Belts', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/17825602/2022/4/8/f0be4780-5a8d-4ea3-b6cd-106b1ed0aaad1649432036525CalvadossMenBlackBelts1.jpg', href: '/collections/accessories', count: '6 Products' },
-  { name: 'Sneakers Shoes', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/2026/MARCH/18/EB22bKlK_e84195a0622440c99ac393cc74763958.jpg', href: '/collections/mens?sub=Sneakers', count: '16 Products' },
-  { name: 'Utility Gear', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/2026/MARCH/17/hWzfSQPb_8aa80dd881104defa615b380ac66bf43.jpg', href: '/collections/accessories', count: '2 Products' },
+  { name: 'Chronograph Watches', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/2025/FEBRUARY/26/zsn4qxU9_f2557c67ad884b24a01b6110c0398d0c.jpg', href: '/collections/accessories', count: 'Atelier Vault' },
+  { name: 'Premium Belts', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/17825602/2022/4/8/f0be4780-5a8d-4ea3-b6cd-106b1ed0aaad1649432036525CalvadossMenBlackBelts1.jpg', href: '/collections/accessories', count: 'Full-Grain' },
+  { name: 'Sneakers Shoes', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/2026/MARCH/18/EB22bKlK_e84195a0622440c99ac393cc74763958.jpg', href: '/collections/mens?sub=Sneakers', count: '15 Products' },
+  { name: 'Utility Gear', img: 'https://assets.myntassets.com/h_200,w_200,c_fill,g_auto/h_1440,q_75,w_1080/v1/assets/images/2026/MARCH/17/hWzfSQPb_8aa80dd881104defa615b380ac66bf43.jpg', href: '/collections/accessories', count: '5 Accessories' },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -390,6 +390,7 @@ export default function Home() {
           isOpen={!!tryOnProduct}
           onClose={() => setTryOnProduct(null)}
           productImage={tryOnProduct.image}
+          productId={tryOnProduct.id}
           brand={tryOnProduct.brand}
           name={tryOnProduct.name}
           price={tryOnProduct.price ? (typeof tryOnProduct.price === 'number' ? tryOnProduct.price : parseInt(tryOnProduct.price.replace(/[^\d]/g, ''), 10)) : undefined}

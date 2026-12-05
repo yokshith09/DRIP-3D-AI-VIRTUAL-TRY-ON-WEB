@@ -7,8 +7,8 @@ const dnsLookup = promisify(dns.lookup);
 
 // Checks if the resolved IP belongs to a private, loopback, or link-local address range
 export function isPrivateIP(ip: string): boolean {
-  // Normalize IPv4-mapped IPv6 (e.g., ::ffff:127.0.0.1)
-  let cleanIp = ip.toLowerCase();
+  // Normalize brackets and IPv4-mapped IPv6 (e.g., ::ffff:127.0.0.1)
+  let cleanIp = ip.toLowerCase().replace(/^\[|\]$/g, '');
   if (cleanIp.startsWith('::ffff:')) {
     cleanIp = cleanIp.slice(7);
   }
@@ -23,24 +23,35 @@ export function isPrivateIP(ip: string): boolean {
     if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
     // Private Network Class B (172.16.0.0/12)
     if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    // IETF Protocol Assignments (192.0.0.0/24)
+    if (parts[0] === 192 && parts[1] === 0 && parts[2] === 0) return true;
     // Private Network Class C (192.168.0.0/16)
     if (parts[0] === 192 && parts[1] === 168) return true;
+    // Benchmarking (198.18.0.0/15)
+    if (parts[0] === 198 && (parts[1] === 18 || parts[1] === 19)) return true;
     // Link-local / Autoconfiguration (169.254.0.0/16)
     if (parts[0] === 169 && parts[1] === 254) return true;
     // Multicast & Reserved (224.0.0.0/4)
     if (parts[0] >= 224) return true;
-    // Unspecified / Broadcast (0.0.0.0)
+    // Unspecified / Broadcast (0.0.0.0/8)
     if (parts[0] === 0) return true;
   }
   
-  // IPv6 check (Loopback, Link-local, Unique Local Address, Multicast)
+  // IPv6 check (Loopback, Link-local fe80::/10, Site-local fec0::/10, Unique Local fc00::/7, Multicast ff00::/8)
   if (
     cleanIp === '::1' || 
     cleanIp === '::' ||
-    cleanIp.startsWith('fe80:') || 
-    cleanIp.startsWith('fc00:') || 
-    cleanIp.startsWith('fd00:') ||
-    cleanIp.startsWith('ff00:')
+    cleanIp.startsWith('fe8') ||
+    cleanIp.startsWith('fe9') ||
+    cleanIp.startsWith('fea') ||
+    cleanIp.startsWith('feb') ||
+    cleanIp.startsWith('fec') ||
+    cleanIp.startsWith('fed') ||
+    cleanIp.startsWith('fee') ||
+    cleanIp.startsWith('fef') ||
+    cleanIp.startsWith('fc') || 
+    cleanIp.startsWith('fd') ||
+    cleanIp.startsWith('ff')
   ) {
     return true;
   }
@@ -108,10 +119,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Only HTTP and HTTPS protocols are allowed.' }, { status: 400 });
     }
 
-    // Security Check 3: SSRF Mitigation (IP Resolution & Blacklisting)
+    // Security Check 3: SSRF Mitigation (Verify ALL resolved DNS records)
     try {
-      const lookupResult = await dnsLookup(parsedUrl.hostname);
-      if (isPrivateIP(lookupResult.address)) {
+      const lookupResults = await dnsLookup(parsedUrl.hostname.replace(/^\[|\]$/g, ''), { all: true });
+      if (!lookupResults.length || lookupResults.some((entry) => isPrivateIP(entry.address))) {
         return NextResponse.json({ success: false, error: 'Access to local or private IP addresses is blocked.' }, { status: 403 });
       }
     } catch (dnsErr) {

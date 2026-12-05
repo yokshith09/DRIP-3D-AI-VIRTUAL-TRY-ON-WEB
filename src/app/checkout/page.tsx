@@ -1,62 +1,114 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   ChevronLeft, 
   Check, 
-  MapPin, 
-  CreditCard, 
   Landmark, 
   Truck, 
   ShieldCheck, 
   ShoppingBag, 
   Lock,
   Loader2,
-  Sparkles
+  Sparkles,
+  Plus
 } from 'lucide-react';
 import Link from 'next/link';
 import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { useCartStore } from '@/store/cart';
+import { useUserStore, calculateCouponDiscount } from '@/store/user';
 import Footer from '@/components/Footer';
 
 const STEPS = ['Shipping', 'Payment', 'Confirmation'];
 
 export default function Checkout() {
   const router = useRouter();
-  const { items, clearCart } = useCartStore();
+  const { items, appliedCoupon, clearCart } = useCartStore();
+  const { addresses, addAddress, addOrder } = useUserStore();
+
   const [currentStep, setCurrentStep] = useState(1);
-  const [selectedAddress, setSelectedAddress] = useState(1);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [selectedPayment, setSelectedPayment] = useState('upi');
+  const [showNewAddressForm, setShowNewAddressForm] = useState(false);
+  const [newAddr, setNewAddr] = useState({ type: 'Home', name: '', phone: '', street: '', city: '', state: '', pin: '' });
 
   // Checkout Loading States
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (addresses.length > 0 && !selectedAddressId) {
+      const def = addresses.find((a) => a.isDefault) || addresses[0];
+      setSelectedAddressId(def.id);
+    }
+  }, [addresses, selectedAddressId]);
+
+  const activeAddress = addresses.find((a) => a.id === selectedAddressId) || addresses[0];
+
   // Cart pricing calculation
-  const totalItemCount = items.reduce((acc, item) => acc + item.qty, 0);
   const rawSubtotal = items.reduce((acc, item) => acc + (item.originalPrice || item.price) * item.qty, 0);
   const rawDiscount = items.reduce((acc, item) => acc + ((item.originalPrice || item.price) - item.price) * item.qty, 0);
-  const finalTotalPayable = rawSubtotal - rawDiscount;
+  const afterItemDiscount = rawSubtotal - rawDiscount;
+  const couponDiscount = calculateCouponDiscount(afterItemDiscount, appliedCoupon);
+  const finalTotalPayable = Math.max(0, afterItemDiscount - couponDiscount);
 
   const handleNext = () => {
-    if (currentStep < 2) {
+    if (currentStep < 3) {
       setCurrentStep(currentStep + 1);
-    } else if (currentStep === 2) {
-      setCurrentStep(3);
     }
   };
 
+  const handleSaveNewAddress = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAddr.name || !newAddr.street || !newAddr.city || !newAddr.pin) return;
+    const created = addAddress(newAddr);
+    setSelectedAddressId(created.id);
+    setShowNewAddressForm(false);
+    setNewAddr({ type: 'Home', name: '', phone: '', street: '', city: '', state: '', pin: '' });
+  };
+
   const handleInitiatePurchase = async () => {
+    if (items.length === 0) return;
     setIsProcessingPayment(true);
     setPaymentError(null);
 
     try {
-      console.log('[CHECKOUT] Running in Portfolio Showcase Mode. Simulating checkout processing...');
-      // 1.5 second high-end spinner delay to simulate transaction verification
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
+      const orderId = `DRIP-${Date.now().toString().slice(-5)}`;
+      const formattedDate = new Date().toLocaleDateString('en-IN', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      });
+
+      addOrder({
+        id: orderId,
+        date: formattedDate,
+        status: 'Confirmed (Showcase)',
+        statusColor: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+        step: 0,
+        deliveryAddress: activeAddress
+          ? `${activeAddress.name}, ${activeAddress.street}, ${activeAddress.city}, ${activeAddress.state} - ${activeAddress.pin}`
+          : 'Default Mumbai Address',
+        paymentMethod: selectedPayment === 'cod' ? 'Cash on Delivery' : 'Razorpay UPI Showcase',
+        items: items.map((i) => ({
+          id: i.productId || String(i.id),
+          name: i.name,
+          brand: i.brand,
+          price: `₹ ${i.price.toLocaleString('en-IN')}`,
+          size: i.size,
+          color: i.color,
+          qty: i.qty,
+          image: i.image,
+        })),
+        total: `₹ ${finalTotalPayable.toLocaleString('en-IN')}`,
+      });
+
+      setPlacedOrderId(orderId);
       setPaymentSuccess(true);
       setIsProcessingPayment(false);
       clearCart();
@@ -128,34 +180,39 @@ export default function Checkout() {
       </div>
 
       {paymentSuccess ? (
-        // SUCCESS CHECKOUT PANEL
         <div className="max-w-md mx-auto px-4 pt-20 text-center space-y-6 animate-in fade-in zoom-in-95 duration-500 font-sans">
           <div className="w-16 h-16 bg-drip-green text-white rounded-full flex items-center justify-center mx-auto shadow-md">
             <Check className="w-8 h-8 animate-bounce" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-3xl font-display font-bold text-black italic">Showcase Order Placed!</h2>
+            <h2 className="text-3xl font-display font-bold text-black italic">Order Placed!</h2>
             <p className="text-xs text-gray-500 max-w-sm mx-auto leading-relaxed">
-              This website is a **Portfolio Showcase**. Real payment transaction APIs and shipping logistics are disabled. Your simulated checkout has been processed successfully!
+              Your showcase order <strong>{placedOrderId}</strong> has been logged to your profile order history. Real charges are disabled in Portfolio Showcase mode.
             </p>
           </div>
           <div className="bg-gray-50 p-4 rounded-2xl text-left border border-gray-100 text-xs font-semibold text-gray-700 space-y-2 max-w-sm mx-auto">
-            <div className="flex justify-between"><span>Payment Mode</span><span className="font-bold text-drip-green uppercase">Demo Mode (No Charge)</span></div>
-            <div className="flex justify-between"><span>Showcase Status</span><span className="font-bold text-black uppercase">Portfolio Live</span></div>
-            <div className="flex justify-between"><span>Order Status</span><span className="font-bold text-drip-coral uppercase">Logged (Simulated)</span></div>
+            <div className="flex justify-between"><span>Order Reference</span><span className="font-bold text-black">{placedOrderId}</span></div>
+            <div className="flex justify-between"><span>Payment Mode</span><span className="font-bold text-drip-green uppercase">Showcase (No Charge)</span></div>
+            <div className="flex justify-between"><span>Order Status</span><span className="font-bold text-drip-coral uppercase">Logged to My Orders</span></div>
           </div>
-          <button 
-            onClick={() => router.push('/')}
-            className="px-6 py-3 bg-drip-navy hover:bg-black text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-md inline-block"
-          >
-            Return to Catalogue
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <Link
+              href="/profile/orders"
+              className="px-6 py-3 bg-black hover:bg-drip-coral text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-md"
+            >
+              View in My Orders
+            </Link>
+            <button 
+              onClick={() => router.push('/')}
+              className="px-6 py-3 border border-gray-200 hover:border-black text-black text-xs font-bold uppercase tracking-widest rounded-xl transition-all cursor-pointer"
+            >
+              Continue Shopping
+            </button>
+          </div>
         </div>
       ) : (
-        // ACTIVE FORM FUNNEL
         <div className="max-w-[1440px] mx-auto px-4 md:px-12 pt-16 flex flex-col lg:flex-row gap-16">
           
-          {/* Main forms segment */}
           <div className="flex-grow max-w-2xl mx-auto lg:mx-0">
              
              {/* Shipping */}
@@ -164,25 +221,52 @@ export default function Checkout() {
                    <h2 className="text-2xl font-display font-medium text-black italic mb-6">Shipping Destination</h2>
                    
                    <div className="space-y-4">
-                      <div 
-                        onClick={() => setSelectedAddress(1)}
-                        className={`p-6 border transition-all cursor-pointer relative rounded-2xl ${
-                          selectedAddress === 1 ? 'border-black bg-white shadow-md' : 'border-gray-100 bg-gray-50 hover:border-gray-300'
-                        }`}
-                      >
-                         <div className="flex justify-between items-start mb-4">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">DEFAULT ADDRESS</span>
-                            {selectedAddress === 1 && <div className="w-5 h-5 bg-black rounded-full flex items-center justify-center text-white"><Check className="w-3 h-3" /></div>}
-                         </div>
-                         <h3 className="text-sm font-bold text-black uppercase tracking-widest mb-1">Yoo Jae-Suk</h3>
-                         <p className="text-xs font-medium text-gray-500 leading-relaxed max-w-sm">
-                            A-201, Infinity Towers, Mindspace, Malad West, Mumbai - 400064<br/>Phone: +91 9876543210
-                         </p>
-                      </div>
+                      {addresses.map((addr) => (
+                        <div 
+                          key={addr.id}
+                          onClick={() => setSelectedAddressId(addr.id)}
+                          className={`p-6 border transition-all cursor-pointer relative rounded-2xl ${
+                            activeAddress?.id === addr.id ? 'border-black bg-white shadow-md' : 'border-gray-100 bg-gray-50 hover:border-gray-300'
+                          }`}
+                        >
+                           <div className="flex justify-between items-start mb-4">
+                              <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{addr.type} ADDRESS</span>
+                              {activeAddress?.id === addr.id && <div className="w-5 h-5 bg-black rounded-full flex items-center justify-center text-white"><Check className="w-3 h-3" /></div>}
+                           </div>
+                           <h3 className="text-sm font-bold text-black uppercase tracking-widest mb-1">{addr.name}</h3>
+                           <p className="text-xs font-medium text-gray-500 leading-relaxed max-w-sm">
+                              {addr.street}, {addr.city}, {addr.state} - {addr.pin}<br/>Phone: {addr.phone}
+                           </p>
+                        </div>
+                      ))}
 
-                      <button className="w-full py-5 border border-dashed border-gray-200 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:bg-gray-50 hover:border-gray-400 rounded-2xl transition-all">
-                         + Add Custom Delivery Location
-                      </button>
+                      {showNewAddressForm ? (
+                        <form onSubmit={handleSaveNewAddress} className="p-6 border border-black rounded-2xl space-y-3 bg-white">
+                          <h4 className="text-xs font-black uppercase tracking-widest">New Delivery Address</h4>
+                          <div className="grid grid-cols-2 gap-3">
+                            <input required placeholder="Full Name *" value={newAddr.name} onChange={(e) => setNewAddr({ ...newAddr, name: e.target.value })} className="border border-gray-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-black" />
+                            <input required placeholder="Phone *" value={newAddr.phone} onChange={(e) => setNewAddr({ ...newAddr, phone: e.target.value })} className="border border-gray-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-black" />
+                          </div>
+                          <input required placeholder="Street Address *" value={newAddr.street} onChange={(e) => setNewAddr({ ...newAddr, street: e.target.value })} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-black" />
+                          <div className="grid grid-cols-3 gap-3">
+                            <input required placeholder="City *" value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} className="border border-gray-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-black" />
+                            <input required placeholder="State *" value={newAddr.state} onChange={(e) => setNewAddr({ ...newAddr, state: e.target.value })} className="border border-gray-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-black" />
+                            <input required placeholder="PIN *" value={newAddr.pin} onChange={(e) => setNewAddr({ ...newAddr, pin: e.target.value })} className="border border-gray-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-black" />
+                          </div>
+                          <div className="flex justify-end gap-2 pt-2">
+                            <button type="button" onClick={() => setShowNewAddressForm(false)} className="px-4 py-2 text-[10px] font-bold uppercase text-gray-500">Cancel</button>
+                            <button type="submit" className="px-5 py-2 bg-black text-white rounded-xl text-[10px] font-black uppercase tracking-widest cursor-pointer">Save &amp; Select</button>
+                          </div>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowNewAddressForm(true)}
+                          className="w-full py-5 border border-dashed border-gray-200 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:bg-gray-50 hover:border-gray-400 rounded-2xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                           <Plus className="w-3.5 h-3.5" /> Add Custom Delivery Location
+                        </button>
+                      )}
                    </div>
 
                    <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2 pl-1 pt-4">Shipping Speed</h3>
@@ -235,11 +319,13 @@ export default function Checkout() {
                    </div>
                    
                    <div className="space-y-4">
-                      <div className="p-6 bg-white border border-gray-155 shadow-xs rounded-2xl">
-                         <h4 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3">DELIVERY DETAILS</h4>
-                         <p className="text-xs font-bold text-black uppercase tracking-widest">Yoo Jae-Suk</p>
-                         <p className="text-[11px] text-gray-400 mt-1 italic">A-201, Infinity Towers, Mindspace, Malad West, Mumbai</p>
-                      </div>
+                      {activeAddress && (
+                        <div className="p-6 bg-white border border-gray-155 shadow-xs rounded-2xl">
+                           <h4 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3">DELIVERY DETAILS</h4>
+                           <p className="text-xs font-bold text-black uppercase tracking-widest">{activeAddress.name}</p>
+                           <p className="text-[11px] text-gray-400 mt-1 italic">{activeAddress.street}, {activeAddress.city}, {activeAddress.state} - {activeAddress.pin}</p>
+                        </div>
+                      )}
                       <div className="p-6 bg-white border border-gray-155 shadow-xs rounded-2xl">
                          <h4 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3">PAYMENT CONFIGURATION</h4>
                          <div className="flex items-center space-x-2">
@@ -269,7 +355,6 @@ export default function Checkout() {
                   <ShoppingBag className="w-4 h-4 text-drip-green" />
                 </h3>
                 
-                {/* Dynamically list items */}
                 <div className="max-h-[140px] overflow-y-auto mb-6 pr-1 space-y-3 border-b border-white/5 pb-4 hide-scrollbar">
                   {items.map((item) => (
                     <div key={`${item.id}-${item.size}`} className="flex justify-between items-center text-[11px] text-gray-300">
@@ -287,7 +372,10 @@ export default function Checkout() {
 
                 <div className="space-y-4 text-[10px] font-bold uppercase tracking-widest text-gray-400">
                    <div className="flex justify-between"><span>Retail Subtotal</span><span className="text-white">₹{rawSubtotal.toLocaleString('en-IN')}</span></div>
-                   <div className="flex justify-between text-drip-coral"><span>Stylist Discount</span><span>-₹{rawDiscount.toLocaleString('en-IN')}</span></div>
+                   <div className="flex justify-between text-drip-coral"><span>Stylist / Bundle Discount</span><span>-₹{rawDiscount.toLocaleString('en-IN')}</span></div>
+                   {couponDiscount > 0 && (
+                     <div className="flex justify-between text-emerald-400"><span>Coupon ({appliedCoupon})</span><span>-₹{couponDiscount.toLocaleString('en-IN')}</span></div>
+                   )}
                    <div className="flex justify-between text-drip-green"><span>Express Delivery</span><span>Complimentary</span></div>
                 </div>
 
@@ -310,7 +398,7 @@ export default function Checkout() {
                   <button 
                     onClick={currentStep === 3 ? handleInitiatePurchase : handleNext}
                     disabled={items.length === 0}
-                    className="w-full bg-white text-black py-4.5 rounded-2xl text-[10px] font-black tracking-widest uppercase hover:bg-gray-100 transition-colors shadow-lg disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed"
+                    className="w-full bg-white text-black py-4.5 rounded-2xl text-[10px] font-black tracking-widest uppercase hover:bg-gray-100 transition-colors shadow-lg disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {currentStep === 3 ? 'INITIATE PURCHASE' : 'NEXT STEP'}
                   </button>

@@ -1,12 +1,27 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { ShieldCheck, Truck, Scissors, Wind, Shield } from 'lucide-react';
+import { Scissors, Wind, Shield, Check } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { useUserStore } from '@/store/user';
 
 export default function AboutPage() {
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const { newsletterSubscribed, setNewsletterSubscribed } = useUserStore();
+
+  const handleSubscribe = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !email.includes('@')) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setError('');
+    setNewsletterSubscribed(true);
+    setEmail('');
+  };
 
   return (
     <main className="min-h-screen bg-gray-50 font-sans text-gray-900">
@@ -66,16 +81,28 @@ export default function AboutPage() {
              <div className="relative z-10">
                 <span className="text-drip-coral text-[10px] font-black uppercase tracking-[0.5em] mb-8 block">Join The Collective</span>
                 <h2 className="text-white text-4xl md:text-6xl font-black uppercase tracking-tighter mb-10 leading-none">THE FUTURE IS<br />DROPPING SOON.</h2>
-                <form className="max-w-xl mx-auto flex flex-col sm:flex-row gap-4 mb-8">
-                  <input
-                    type="email"
-                    placeholder="Enter your email"
-                    className="flex-grow bg-white/5 border border-white/10 text-white px-8 py-5 rounded-full focus:outline-none focus:border-drip-coral transition-colors font-bold text-sm"
-                  />
-                  <button className="bg-white text-black px-12 py-5 rounded-full font-black uppercase tracking-widest text-[12px] hover:bg-drip-coral hover:text-white transition-all">
-                    Subscribe
-                  </button>
-                </form>
+                {newsletterSubscribed ? (
+                  <div className="inline-flex items-center gap-2 bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 px-8 py-4 rounded-full text-xs font-black uppercase tracking-widest mb-8">
+                    <Check className="w-4 h-4" />
+                    <span>Subscribed to Exclusive Drops</span>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubscribe} className="max-w-xl mx-auto mb-8">
+                    <div className="flex flex-col sm:flex-row gap-4">
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="Enter your email"
+                        className="flex-grow bg-white/5 border border-white/10 text-white px-8 py-5 rounded-full focus:outline-none focus:border-drip-coral transition-colors font-bold text-sm"
+                      />
+                      <button type="submit" className="bg-white text-black px-12 py-5 rounded-full font-black uppercase tracking-widest text-[12px] hover:bg-drip-coral hover:text-white transition-all cursor-pointer">
+                        Subscribe
+                      </button>
+                    </div>
+                    {error && <p className="text-red-400 text-xs font-bold mt-2">{error}</p>}
+                  </form>
+                )}
                 <p className="text-gray-500 text-[9px] font-bold uppercase tracking-[0.2em]">Early access. Exclusive drops. 100% Signal.</p>
              </div>
           </div>

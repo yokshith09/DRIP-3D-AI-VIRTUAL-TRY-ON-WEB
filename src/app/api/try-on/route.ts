@@ -1,7 +1,36 @@
 import { NextResponse } from 'next/server';
-import { runTryOnWithFallback } from '@/lib/tryon';
-import { createClient } from '@/lib/supabase/server';
+import path from 'path';
+import { runTryOnWithFallback } from '../../../lib/tryon';
+import { createClient } from '../../../lib/supabase/server';
 import { checkRateLimit, getClientIp } from '../../../lib/rateLimit';
+
+const ALLOWED_LOCAL_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+
+export function resolveSafePublicPath(publicDir: string, imageInput: string): string | null {
+  if (!imageInput || !imageInput.startsWith('/')) return null;
+  const baseDir = path.resolve(publicDir);
+  // Normalize and strip leading slashes so path.resolve treats it relative to baseDir
+  const relative = imageInput.replace(/^[/\\]+/, '');
+  const resolved = path.resolve(baseDir, relative);
+  if (!resolved.startsWith(baseDir + path.sep)) {
+    return null;
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  if (!ALLOWED_LOCAL_EXTS.has(ext)) {
+    return null;
+  }
+  return resolved;
+}
+
+function isValidImageInput(val: unknown): val is string {
+  if (typeof val !== 'string' || !val.trim()) return false;
+  return (
+    val.startsWith('http://') ||
+    val.startsWith('https://') ||
+    val.startsWith('data:image/') ||
+    val.startsWith('/')
+  );
+}
 
 // Helper: Upload base64 or local image to secure private Supabase storage and get a temporary signed URL.
 // Replaces insecure third-party temporary uploaders (uguu.se) to ensure user biometric and body photo privacy.
@@ -14,24 +43,26 @@ async function getPublicUrl(imageInput: string): Promise<string> {
   let filename = `tryon-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
 
   try {
-    if (imageInput.startsWith('data:')) {
+    if (imageInput.startsWith('data:image/')) {
       const commaIdx = imageInput.indexOf(',');
+      if (commaIdx === -1) return '';
       const header = imageInput.slice(0, commaIdx);
       const data = imageInput.slice(commaIdx + 1);
-      const mimeMatch = header.match(/data:(.*?);/);
-      if (mimeMatch) mime = mimeMatch[1];
-      const ext = mime.split('/')[1] || 'jpg';
+      const mimeMatch = header.match(/data:(image\/[a-zA-Z0-9+.-]+);/);
+      if (!mimeMatch) return '';
+      mime = mimeMatch[1];
+      const ext = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'jpg';
       filename = `tryon-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       buffer = Buffer.from(data, 'base64');
     } else if (imageInput.startsWith('/')) {
       const fs = await import('fs');
-      const path = await import('path');
-      const filepath = path.join(process.cwd(), 'public', imageInput);
-      if (fs.existsSync(filepath)) {
+      const publicDir = path.join(process.cwd(), 'public');
+      const filepath = resolveSafePublicPath(publicDir, imageInput);
+      if (filepath && fs.existsSync(filepath)) {
         buffer = fs.readFileSync(filepath);
-        if (imageInput.endsWith('.png')) mime = 'image/png';
-        if (imageInput.endsWith('.webp')) mime = 'image/webp';
-        filename = path.basename(imageInput);
+        if (filepath.endsWith('.png')) mime = 'image/png';
+        if (filepath.endsWith('.webp')) mime = 'image/webp';
+        filename = path.basename(filepath);
       } else {
         return imageInput;
       }
@@ -106,31 +137,41 @@ export async function POST(req: Request) {
     const garmentImage = body.garmentImage;
     const garmentType = body.garmentType || 'upper';
 
-    if (!personImage) {
+    if (!isValidImageInput(personImage)) {
       return NextResponse.json(
-        { success: false, error: 'Missing required field: personImage (user body photo).' },
+        { success: false, error: 'Missing or invalid personImage (must be valid URL, image data URI, or local asset).' },
         { status: 400 }
       );
     }
 
-    if (!garmentImage) {
+    if (!isValidImageInput(garmentImage)) {
       return NextResponse.json(
-        { success: false, error: 'Missing required field: garmentImage.' },
+        { success: false, error: 'Missing or invalid garmentImage.' },
         { status: 400 }
       );
     }
 
-    // 1. Check authentication (allow demo try-on for guests)
+    // 1. Require authentication when Supabase auth is configured
     let user: any = null;
-    try {
-      const supabase = await createClient();
-      const { data } = await supabase.auth.getUser();
-      user = data?.user || null;
-    } catch (authErr: any) {
-      console.warn('[API TRY-ON] Session check warning:', authErr.message);
+    const hasSupabaseAuth = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    if (hasSupabaseAuth) {
+      try {
+        const supabase = await createClient();
+        const { data } = await supabase.auth.getUser();
+        user = data?.user || null;
+      } catch (authErr: any) {
+        console.warn('[API TRY-ON] Session check warning:', authErr.message);
+      }
+
+      if (!user) {
+        return NextResponse.json(
+          { success: false, error: 'Authentication required to run virtual try-on.' },
+          { status: 401 }
+        );
+      }
     }
 
-    const isAdmin = user?.email === 'admin@drip.com';
+    const isAdmin = user?.email?.toLowerCase() === 'admin@drip.com';
     const tryonsUsed = user?.user_metadata?.tryons_used || 0;
 
     if (user && !isAdmin && tryonsUsed >= 5) {

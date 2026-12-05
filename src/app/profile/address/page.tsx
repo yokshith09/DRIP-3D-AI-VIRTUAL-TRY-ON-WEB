@@ -1,39 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronLeft, MapPin, Plus, Trash2, Edit2, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, MapPin, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
-
-const INITIAL_ADDRESSES = [
-  {
-    id: 'addr-1',
-    type: 'Home',
-    name: 'Yoo Jae-Suk',
-    phone: '+91 98765 43210',
-    street: 'H-12, Sector 15',
-    city: 'Gurugram',
-    state: 'Haryana',
-    pin: '122001',
-    isDefault: true
-  },
-  {
-    id: 'addr-2',
-    type: 'Office',
-    name: 'Yoo Jae-Suk',
-    phone: '+91 99999 88888',
-    street: 'Drip Labs, DLF Cyber City, Tower C',
-    city: 'Gurugram',
-    state: 'Haryana',
-    pin: '122002',
-    isDefault: false
-  }
-];
+import { useUserStore } from '@/store/user';
 
 export default function SavedAddresses() {
-  const [addresses, setAddresses] = useState(INITIAL_ADDRESSES);
+  const { addresses, addAddress, deleteAddress, setDefaultAddress } = useUserStore();
   const [showAddForm, setShowAddForm] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const [formData, setFormData] = useState({
     type: 'Home',
@@ -45,29 +22,14 @@ export default function SavedAddresses() {
     pin: ''
   });
 
-  const handleDelete = (id: string) => {
-    setAddresses(prev => prev.filter(addr => addr.id !== id));
-  };
-
-  const handleSetDefault = (id: string) => {
-    setAddresses(prev => prev.map(addr => ({
-      ...addr,
-      isDefault: addr.id === id
-    })));
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.street || !formData.city || !formData.pin) {
-      alert('Please fill out all required fields');
+      setFormError('Please fill out all required fields.');
       return;
     }
-    const newAddress = {
-      id: `addr-${Date.now()}`,
-      ...formData,
-      isDefault: addresses.length === 0
-    };
-    setAddresses(prev => [...prev, newAddress]);
+    setFormError('');
+    addAddress(formData);
     setShowAddForm(false);
     setFormData({
       type: 'Home',
@@ -97,7 +59,7 @@ export default function SavedAddresses() {
           {!showAddForm && (
             <button 
               onClick={() => setShowAddForm(true)}
-              className="bg-black text-white text-[9px] font-black uppercase tracking-widest px-4 py-2.5 rounded-xl hover:bg-gray-800 transition-colors flex items-center space-x-1"
+              className="bg-black text-white text-[9px] font-black uppercase tracking-widest px-4 py-2.5 rounded-xl hover:bg-gray-800 transition-colors flex items-center space-x-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Address</span>
@@ -197,17 +159,19 @@ export default function SavedAddresses() {
                 </div>
               </div>
 
+              {formError && <p className="text-xs text-red-500 font-bold">{formError}</p>}
+
               <div className="flex justify-end space-x-2 pt-4">
                 <button 
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="px-4 py-2.5 border border-gray-200 text-[9px] font-black uppercase tracking-widest rounded-xl hover:bg-gray-50 transition-all"
+                  className="px-4 py-2.5 border border-gray-200 text-[9px] font-black uppercase tracking-widest rounded-xl hover:bg-gray-50 transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button 
                   type="submit"
-                  className="px-6 py-2.5 bg-black text-white text-[9px] font-black uppercase tracking-widest rounded-xl hover:bg-gray-800 transition-all shadow-sm"
+                  className="px-6 py-2.5 bg-black text-white text-[9px] font-black uppercase tracking-widest rounded-xl hover:bg-gray-800 transition-all shadow-sm cursor-pointer"
                 >
                   Save Address
                 </button>
@@ -248,16 +212,16 @@ export default function SavedAddresses() {
               <div className="flex flex-col items-end gap-2 shrink-0">
                 {!addr.isDefault && (
                   <button 
-                    onClick={() => handleSetDefault(addr.id)}
-                    className="text-[9px] font-black text-[#0055A4] uppercase tracking-widest hover:underline"
+                    onClick={() => setDefaultAddress(addr.id)}
+                    className="text-[9px] font-black text-[#0055A4] uppercase tracking-widest hover:underline cursor-pointer"
                   >
                     Set As Default
                   </button>
                 )}
                 <div className="flex items-center space-x-2 mt-2">
                   <button 
-                    onClick={() => handleDelete(addr.id)}
-                    className="p-2 border border-gray-100 text-gray-400 hover:text-red-500 hover:border-red-100 hover:bg-red-50/20 rounded-xl transition-all"
+                    onClick={() => deleteAddress(addr.id)}
+                    className="p-2 border border-gray-100 text-gray-400 hover:text-red-500 hover:border-red-100 hover:bg-red-50/20 rounded-xl transition-all cursor-pointer"
                     title="Delete Location"
                   >
                     <Trash2 className="w-4 h-4" />

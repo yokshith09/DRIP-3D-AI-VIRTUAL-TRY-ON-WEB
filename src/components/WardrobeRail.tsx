@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useCartStore } from '@/store/cart';
+import { useProductStore } from '@/store/products';
 import { ArrowLeft, ArrowRight, ShoppingBag, Sparkles, X, Check, Eye } from 'lucide-react';
 import AIFittingRoomModal from '@/components/AIFittingRoomModal';
 
@@ -152,7 +153,7 @@ interface WardrobeRailProps {
 }
 
 export default function WardrobeRail({
-  items = DEFAULT_RAIL_GARMENTS,
+  items,
   title = 'Digital Wardrobe Rail',
   subtitle = 'Slide along the chrome rail to inspect garment cuts, drape angles, and fabric compositions.',
   badgeText = '3D CLOTHES RAIL • ATELIER CLOSET',
@@ -166,10 +167,63 @@ export default function WardrobeRail({
   const [tryOnItem, setTryOnItem] = useState<WardrobeRailItem | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartX, setDragStartX] = useState(0);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const addToCart = useCartStore((s) => s.addItem);
+  const catalogProducts = useProductStore((s) => s.products);
 
-  const safeItems = items.length > 0 ? items : DEFAULT_RAIL_GARMENTS;
+  // Build rail items directly from the live product store when explicit items aren't passed
+  const safeItems = useMemo<WardrobeRailItem[]>(() => {
+    const productMap = new Map(catalogProducts.map((p) => [p.id, p]));
+    if (items && items.length > 0) {
+      return items;
+    }
+
+    const syncedFromCatalog = DEFAULT_RAIL_GARMENTS
+      .map((fallbackItem): WardrobeRailItem | null => {
+        const live = productMap.get(fallbackItem.id);
+        if (!live) return null;
+        return {
+          ...fallbackItem,
+          name: live.name,
+          brand: live.brand || fallbackItem.brand,
+          price: live.priceNumber || fallbackItem.price,
+          image: live.image || fallbackItem.image,
+          category: live.subcategory || fallbackItem.category,
+          fabric: live.material || fallbackItem.fabric,
+          fit: live.fit || fallbackItem.fit,
+          sizes: live.sizes && live.sizes.length > 0 ? live.sizes : fallbackItem.sizes,
+        };
+      })
+      .filter((x): x is WardrobeRailItem => x !== null);
+
+    if (syncedFromCatalog.length > 0) return syncedFromCatalog;
+
+    // Fallback to top catalog products if curated defaults were deleted by admin
+    if (catalogProducts.length > 0) {
+      return catalogProducts.slice(0, 10).map((live) => ({
+        id: live.id,
+        name: live.name,
+        brand: live.brand,
+        price: live.priceNumber || 1999,
+        image: live.image,
+        category: live.subcategory || live.category,
+        fabric: live.material || 'Heavyweight Cotton',
+        fit: live.fit || 'Regular Fit',
+        sizes: live.sizes && live.sizes.length > 0 ? live.sizes : ['S', 'M', 'L', 'XL'],
+      }));
+    }
+
+    return DEFAULT_RAIL_GARMENTS;
+  }, [items, catalogProducts]);
+
+  // Clamp activeIndex if filtered list length shrinks
+  useEffect(() => {
+    if (activeIndex >= safeItems.length && safeItems.length > 0) {
+      setActiveIndex(0);
+    }
+  }, [activeIndex, safeItems.length]);
+
   const activeGarment = safeItems[Math.min(activeIndex, safeItems.length - 1)];
 
   useEffect(() => {
@@ -200,13 +254,15 @@ export default function WardrobeRail({
   }, [modalOpen, safeItems.length]);
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 3000);
   };
 
   const handleAddToCart = () => {
     addToCart({
       id: `${activeGarment.id}-${selectedSize}`,
+      productId: activeGarment.id,
       brand: activeGarment.brand || 'DRIP Atelier',
       name: activeGarment.name,
       price: activeGarment.price,
@@ -216,7 +272,7 @@ export default function WardrobeRail({
       qty: 1,
       inStock: true,
     });
-    showToast(`Added ${activeGarment.name} (${selectedSize}) to Bag • ₹${activeGarment.price.toLocaleString()}`);
+    showToast(`Added ${activeGarment.name} (${selectedSize}) to Bag • ₹${activeGarment.price.toLocaleString('en-IN')}`);
   };
 
   const handleOpenTryOn = (item: WardrobeRailItem) => {
@@ -419,9 +475,11 @@ export default function WardrobeRail({
             <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400">
               {activeGarment.category || 'Atelier'} • {activeGarment.fabric || 'Heavyweight Cotton'}
             </span>
-            <h3 className="text-lg md:text-2xl font-black uppercase tracking-tight text-black mt-0.5 font-display">
-              {activeGarment.name}
-            </h3>
+            <Link href={`/product/${activeGarment.id}`} className="hover:underline">
+              <h3 className="text-lg md:text-2xl font-black uppercase tracking-tight text-black mt-0.5 font-display">
+                {activeGarment.name}
+              </h3>
+            </Link>
             <div className="flex items-center gap-3 mt-1">
               <span className="text-base md:text-lg font-bold font-mono text-black">
                 ₹{activeGarment.price.toLocaleString()}
@@ -569,6 +627,15 @@ export default function WardrobeRail({
                   <Sparkles className="w-4 h-4 text-drip-coral" />
                   <span>Try On in 3D Fitting Room</span>
                 </button>
+
+                <Link
+                  href={`/product/${activeGarment.id}`}
+                  onClick={() => setModalOpen(false)}
+                  className="w-full py-2.5 border border-gray-200 text-gray-700 hover:border-black hover:text-black text-[10px] font-mono font-bold uppercase tracking-widest rounded-full transition-all flex items-center justify-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>View Full Listing</span>
+                </Link>
               </div>
             </div>
           </div>
@@ -581,6 +648,7 @@ export default function WardrobeRail({
           isOpen={true}
           onClose={() => setTryOnItem(null)}
           productImage={tryOnItem.image}
+          productId={tryOnItem.id}
           brand={tryOnItem.brand || 'DRIP Atelier'}
           name={tryOnItem.name}
           price={tryOnItem.price}

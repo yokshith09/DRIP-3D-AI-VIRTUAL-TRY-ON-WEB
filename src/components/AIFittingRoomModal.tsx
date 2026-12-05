@@ -33,6 +33,7 @@ interface AIFitModalProps {
   isOpen: boolean;
   onClose: () => void;
   productImage: string;
+  productId?: string;
   brand?: string;
   name?: string;
   price?: number;
@@ -51,6 +52,7 @@ export default function AIFittingRoomModal({
   isOpen, 
   onClose, 
   productImage, 
+  productId,
   brand = 'Common Projects',
   name = 'Premium Low Sneakers',
   price = 1999 
@@ -87,7 +89,7 @@ export default function AIFittingRoomModal({
     price: number;
     priceString: string;
   }>({
-    id: 'current',
+    id: productId || 'current',
     image: productImage,
     name,
     brand,
@@ -133,7 +135,7 @@ export default function AIFittingRoomModal({
         
         setWizardStep('USER_PHOTO');
         setSelectedGarment({
-          id: 'current',
+          id: productId || 'current',
           image: productImage,
           name,
           brand,
@@ -216,8 +218,8 @@ export default function AIFittingRoomModal({
       setUserPhoto(base64);
       setStatus('idle');
     } catch (err: any) {
-      console.error('[TRY-ON] Image compression failed:', err);
-      setError('Failed to process image. Please try another photo.');
+      console.error('[TRY-ON] Image processing failed:', err);
+      setError(err?.message || 'Failed to process image. Please try another photo.');
       setStatus('idle');
     }
   };
@@ -343,8 +345,10 @@ export default function AIFittingRoomModal({
   };
 
   const handleAddToBagWithFit = () => {
+    const resolvedProductId = selectedGarment.id !== 'current' && !selectedGarment.id.startsWith('imported-') ? selectedGarment.id : undefined;
     addItem({
-      id: `fit-${Date.now()}`,
+      id: `${selectedGarment.id}-${selectedSize}-${Date.now()}`,
+      productId: resolvedProductId,
       brand: selectedGarment.brand,
       name: selectedGarment.name,
       price: selectedGarment.price,

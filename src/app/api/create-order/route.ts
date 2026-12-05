@@ -1,21 +1,41 @@
 import { NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
+import { createClient } from '@/lib/supabase/server';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export async function POST(req: Request) {
   try {
+    const clientIp = getClientIp(req);
+    const rateLimit = checkRateLimit(`order:${clientIp}`, 15, 60 * 1000);
+    if (!rateLimit.success) {
+      return NextResponse.json(
+        { error: 'Too many order creation attempts. Please wait and try again.' },
+        { status: 429, headers: { 'Retry-After': Math.ceil(rateLimit.resetMs / 1000).toString() } }
+      );
+    }
+
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      const supabase = await createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        return NextResponse.json({ error: 'Authentication required to initiate checkout order.' }, { status: 401 });
+      }
+    }
+
     const { amount, receipt } = await req.json();
 
-    if (amount === undefined || amount === null || isNaN(Number(amount))) {
+    const numericAmount = Number(amount);
+    if (amount === undefined || amount === null || !Number.isFinite(numericAmount) || numericAmount <= 0) {
       return NextResponse.json(
-        { error: 'Valid transaction amount is required.' },
+        { error: 'Valid positive transaction amount is required.' },
         { status: 400 }
       );
     }
 
-    const amountInPaise = Math.round(Number(amount) * 100);
-    if (amountInPaise < 100) {
+    const amountInPaise = Math.round(numericAmount * 100);
+    if (amountInPaise < 100 || amountInPaise > 100_000_000) {
       return NextResponse.json(
-        { error: 'Minimum transaction amount is 100 paise (₹1.00).' },
+        { error: 'Transaction amount must be between ₹1.00 and ₹10,00,000.' },
         { status: 400 }
       );
     }
