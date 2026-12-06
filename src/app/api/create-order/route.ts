@@ -14,12 +14,10 @@ export async function POST(req: Request) {
       );
     }
 
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      const supabase = await createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        return NextResponse.json({ error: 'Authentication required to initiate checkout order.' }, { status: 401 });
-      }
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required to initiate checkout order.' }, { status: 401 });
     }
 
     const { amount, receipt } = await req.json();

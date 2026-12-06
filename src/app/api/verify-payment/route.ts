@@ -14,15 +14,13 @@ export async function POST(req: Request) {
       );
     }
 
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      const supabase = await createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        return NextResponse.json(
-          { success: false, error: 'Authentication required to verify payment.' },
-          { status: 401 }
-        );
-      }
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required to verify payment.' },
+        { status: 401 }
+      );
     }
 
     const bodyData = await req.json();

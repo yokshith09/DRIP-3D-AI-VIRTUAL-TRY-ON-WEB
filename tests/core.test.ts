@@ -185,6 +185,10 @@ import { resolveSafePublicPath } from '../src/app/api/try-on/route';
 import { calculateCouponDiscount } from '../src/store/user';
 import { PRODUCTS } from '../src/data/products';
 import { DRIP_RUNWAY_LOOKS } from '../src/data/runway';
+import { signSessionToken, verifySessionToken } from '../src/lib/auth/session';
+import { registerUser, authenticateUser, updateUserPassword, AuthError } from '../src/lib/auth/users';
+import fs from 'node:fs';
+import path from 'node:path';
 
 test('security - sliding window rate limiter throttles excessive requests', () => {
   const testKey = `test-ip-${Date.now()}`;
@@ -251,5 +255,54 @@ test('catalog - all 18 3D runway showcase products are unique, exist in active c
     assert.ok(prod, `Expected runway product ${item.id} to exist in catalog`);
     assert.ok(prod.price.startsWith('₹'), `Expected ${item.id} price in INR`);
     assert.ok(prod.priceNumber > 0);
+  }
+});
+
+test('auth - session tokens verify HMAC signatures and reject tampering or expiration', async () => {
+  const prevSecret = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = 'unit-test-auth-signing-secret-123456';
+  try {
+    const token = await signSessionToken({ id: 'u-1', email: 'test@drip.com', tokenVersion: 2 });
+    const parsed = await verifySessionToken(token);
+    assert.ok(parsed);
+    assert.equal(parsed.id, 'u-1');
+    assert.equal(parsed.email, 'test@drip.com');
+    assert.equal(parsed.v, 2);
+
+    const tampered = token.slice(0, -2) + (token.endsWith('aa') ? 'bb' : 'aa');
+    assert.equal(await verifySessionToken(tampered), null);
+
+    const expired = await signSessionToken({ id: 'u-1', email: 'test@drip.com' }, -1000);
+    assert.equal(await verifySessionToken(expired), null);
+  } finally {
+    if (prevSecret === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prevSecret;
+  }
+});
+
+test('auth - user registration, scrypt login, duplicate guard, and password change work cleanly', () => {
+  const usersFile = path.join(process.cwd(), '.data', 'users.json');
+  const hadFile = fs.existsSync(usersFile);
+  const backup = hadFile ? fs.readFileSync(usersFile, 'utf8') : null;
+  try {
+    const uniqueEmail = `qa-${Date.now()}@drip-test.local`;
+    const created = registerUser(uniqueEmail, 'StrongPass123');
+    assert.equal(created.email, uniqueEmail);
+    assert.equal(created.tokenVersion, 1);
+
+    assert.throws(() => registerUser(uniqueEmail, 'StrongPass123'), AuthError);
+    assert.equal(authenticateUser(uniqueEmail, 'WrongPassword'), null);
+
+    const authed = authenticateUser(uniqueEmail, 'StrongPass123');
+    assert.ok(authed);
+    assert.equal(authed.id, created.id);
+
+    const updated = updateUserPassword(uniqueEmail, 'StrongPass123', 'NewStrongPass456');
+    assert.equal(updated.tokenVersion, 2);
+    assert.equal(authenticateUser(uniqueEmail, 'StrongPass123'), null);
+    assert.ok(authenticateUser(uniqueEmail, 'NewStrongPass456'));
+  } finally {
+    if (hadFile && backup !== null) fs.writeFileSync(usersFile, backup, 'utf8');
+    else if (!hadFile && fs.existsSync(usersFile)) fs.unlinkSync(usersFile);
   }
 });
