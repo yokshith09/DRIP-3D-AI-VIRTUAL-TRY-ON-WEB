@@ -25,11 +25,11 @@ const INITIAL_FEED: FeedPost[] = [
     user: 'krishna.styles',
     verified: true,
     avatar: 'K',
-    caption: 'Obsessed with these Orbit Low Titanium runners from the 3D Runway drop. Worth every rupee. #streetwear #minimal',
+    caption: 'Obsessed with these New Balance 574 suede runners from The City Edit runway look. Worth every rupee. #streetwear #minimal',
     image: 'https://reel-ref-try-the-look.vercel.app/assets/model-1-640.webp',
     likesCount: 1420,
     comments: ['Clean silhouette!', 'How is the sizing on these?'],
-    productId: 'dr-snk-01',
+    productId: 'scraped-34022624',
     isFollowing: true,
   },
   {
@@ -41,7 +41,7 @@ const INITIAL_FEED: FeedPost[] = [
     image: 'https://reel-ref-try-the-look.vercel.app/assets/model-5-640.webp',
     likesCount: 890,
     comments: ['Heavyweight cotton drape is unreal'],
-    productId: 'dr-knit-01',
+    productId: 'bh-jerem-gr',
     isFollowing: false,
   },
   {

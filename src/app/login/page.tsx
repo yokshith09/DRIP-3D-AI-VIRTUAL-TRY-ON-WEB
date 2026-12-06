@@ -41,6 +41,18 @@ export default function Login() {
 
   const [isForgotPassword, setIsForgotPassword] = useState(false);
 
+  const formatNetworkAuthError = (err: any, fallback: string) => {
+    const msg = String(err?.message || '');
+    if (
+      err?.name === 'AuthRetryableFetchError' ||
+      msg.toLowerCase().includes('failed to fetch') ||
+      msg.toLowerCase().includes('network')
+    ) {
+      return 'Unable to reach the authentication server. Please verify your network and NEXT_PUBLIC_SUPABASE_URL configuration.';
+    }
+    return msg || fallback;
+  };
+
   // 1. STANDARD PASSWORD LOGIN
   const handlePasswordAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,16 +85,14 @@ export default function Login() {
           password,
         });
         if (error) throw error;
-        
+
         if (!data.session) {
-           throw new Error("Registration succeeded, but Supabase blocked login because 'Confirm Email' is still turned ON in your Supabase Dashboard. Please turn it off.");
+          setSuccessMsg('Account created! Check your email for the verification code or confirmation link.');
+          setStep('OTP');
+          return;
         }
 
         setSuccessMsg('Account created successfully! Logging you in...');
-        
-        // Auto sign in after registration
-        await supabase.auth.signInWithPassword({ email, password });
-        
         router.push(getSafeRedirectPath());
         router.refresh();
       } else {
@@ -105,12 +115,13 @@ export default function Login() {
       console.error('[AUTH ERROR]', err);
       if (isRegistering) {
         // Show real errors during registration so users know what to fix
-        setError(err.message || 'Registration failed. Please try again.');
+        setError(formatNetworkAuthError(err, 'Registration failed. Please try again.'));
       } else if (isForgotPassword) {
-        setError(err.message || 'Failed to send reset link.');
+        setError(formatNetworkAuthError(err, 'Failed to send reset link.'));
       } else {
-        // SECURITY: Generic error message (OWASP Best Practice) for logins
-        setError('Invalid login credentials or account does not exist.');
+        // SECURITY: Generic error message (OWASP Best Practice) for logins unless network unreachable
+        const netMsg = formatNetworkAuthError(err, '');
+        setError(netMsg.startsWith('Unable to reach') ? netMsg : 'Invalid login credentials or account does not exist.');
       }
     } finally {
       setIsLoading(false);
@@ -133,7 +144,7 @@ export default function Login() {
       setStep('OTP');
     } catch (err: any) {
       console.error('[OTP ERROR]', err);
-      setError('Failed to process request. Please try again.');
+      setError(formatNetworkAuthError(err, 'Failed to process request. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -154,7 +165,7 @@ export default function Login() {
       const { error } = await supabase.auth.verifyOtp({
         email,
         token,
-        type: 'email'
+        type: isRegistering ? 'signup' : 'email'
       });
       
       if (error) throw error;
@@ -247,7 +258,7 @@ export default function Login() {
                 <div>
                   <div className="flex justify-between mb-2">
                     <label className="block text-[10px] font-bold text-drip-muted uppercase tracking-wider">Password</label>
-                    <button type="button" onClick={() => {setIsForgotPassword(true); setIsRegistering(false);}} className="text-[10px] font-bold text-drip-coral hover:text-black uppercase tracking-wider">Forgot?</button>
+                    <button type="button" onClick={() => {setError(null); setSuccessMsg(null); setIsForgotPassword(true); setIsRegistering(false);}} className="text-[10px] font-bold text-drip-coral hover:text-black uppercase tracking-wider">Forgot?</button>
                   </div>
                   <div className="flex bg-white rounded-xl border border-gray-200 overflow-hidden focus-within:border-black transition-colors px-4 py-3.5 items-center">
                     <Lock className="w-4 h-4 text-gray-400 mr-3" />
@@ -289,6 +300,8 @@ export default function Login() {
               <button 
                 type="button" 
                 onClick={() => {
+                   setError(null);
+                   setSuccessMsg(null);
                    if (isForgotPassword) {
                       setIsForgotPassword(false);
                       setIsRegistering(false);
@@ -336,6 +349,7 @@ export default function Login() {
               ))}
             </div>
 
+            {successMsg && <p className="text-xs text-emerald-700 font-medium text-center">{successMsg}</p>}
             {error && <p className="text-xs text-red-500 font-medium text-center">{error}</p>}
 
             <button 

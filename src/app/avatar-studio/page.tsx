@@ -26,6 +26,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useProductStore } from '@/store/products';
 import { useCartStore } from '@/store/cart';
+import { RUNWAY_PRODUCT_IDS } from '@/data/runway';
 
 const PRESET_AVATARS = [
   { id: 'alex', name: 'Alex', gender: 'Male Avatar', image: '/mens_cover.png', tag: 'Slim Athletic' },
@@ -226,15 +227,15 @@ function AvatarStudioInner() {
 
   // Prioritize 3D Runway collection items at the front of the studio wardrobe
   const sortedClosetProducts = [...allClosetProducts].sort((a, b) => {
-    const aIsRunway = a.id.startsWith('dr-') ? 1 : 0;
-    const bIsRunway = b.id.startsWith('dr-') ? 1 : 0;
+    const aIsRunway = RUNWAY_PRODUCT_IDS.has(a.id) ? 1 : 0;
+    const bIsRunway = RUNWAY_PRODUCT_IDS.has(b.id) ? 1 : 0;
     return bIsRunway - aIsRunway;
   });
 
   const filteredProducts = sortedClosetProducts.filter((p) => {
     if (filterCategory === 'all') return true;
     if (filterCategory === 'runway') {
-      return p.id.startsWith('dr-') || p.tags?.includes('runway') || p.brand === 'DRIP Atelier' || p.brand === 'DRIP Footwear';
+      return RUNWAY_PRODUCT_IDS.has(p.id);
     }
     return p.category === filterCategory;
   });
@@ -246,7 +247,7 @@ function AvatarStudioInner() {
       if (match) {
         setActiveProduct(match);
         triggerFitting(match);
-        if (match.id.startsWith('dr-')) {
+        if (RUNWAY_PRODUCT_IDS.has(match.id)) {
           setFilterCategory('runway');
         }
       }

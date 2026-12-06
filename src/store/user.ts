@@ -162,7 +162,7 @@ const INITIAL_ORDERS: UserOrder[] = [
 export const useUserStore = create<UserStore>()(
   persist(
     (set, get) => ({
-      wishlistIds: ['bh-buck-bk', 'bh-pexo-gr', 'dr-knit-01', 'bh-elbrus-1'],
+      wishlistIds: ['bh-buck-bk', 'bh-pexo-gr', 'bh-jerem-gr', 'bh-elbrus-1'],
 
       toggleWishlist: (id) =>
         set((state) => ({

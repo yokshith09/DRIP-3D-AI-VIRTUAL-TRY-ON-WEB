@@ -27,7 +27,7 @@ export const useProductStore = create<ProductStore>()(
       resetProducts: () => set({ products: STATIC_PRODUCTS })
     }),
     {
-      name: 'drip-products-catalog-v5',
+      name: 'drip-products-catalog-v6',
       merge: (persistedState: any, currentState) => {
         // Ensure static runway and catalog products are always up to date
         const persistedProducts = persistedState?.products || [];

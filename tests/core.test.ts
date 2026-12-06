@@ -184,6 +184,7 @@ import { checkRateLimit } from '../src/lib/rateLimit';
 import { resolveSafePublicPath } from '../src/app/api/try-on/route';
 import { calculateCouponDiscount } from '../src/store/user';
 import { PRODUCTS } from '../src/data/products';
+import { DRIP_RUNWAY_LOOKS } from '../src/data/runway';
 
 test('security - sliding window rate limiter throttles excessive requests', () => {
   const testKey = `test-ip-${Date.now()}`;
@@ -234,20 +235,21 @@ test('commerce - calculateCouponDiscount enforces minimums and calculates INR di
   assert.equal(calculateCouponDiscount(2000, 'INVALID'), 0);
 });
 
-test('catalog - all 18 3D runway showcase products exist in active catalog with INR pricing', () => {
-  const runwayIds = [
-    'dr-knit-01', 'dr-denim-01', 'dr-snk-01',
-    'dr-tee-02', 'dr-pant-02', 'dr-snk-02',
-    'dr-hoodie-03', 'dr-denim-03', 'dr-snk-03',
-    'dr-knit-04', 'dr-denim-04', 'dr-snk-04',
-    'dr-tee-05', 'dr-pant-05', 'dr-snk-05',
-    'dr-knit-06', 'dr-denim-06', 'dr-snk-06',
-  ];
+test('catalog - all 18 3D runway showcase products are unique, exist in active catalog with INR pricing, and have no duplicate images', () => {
+  const runwayItems = DRIP_RUNWAY_LOOKS.flatMap((look) => look.products);
+  assert.equal(runwayItems.length, 18);
+
+  const uniqueIds = new Set(runwayItems.map((p) => p.id));
+  assert.equal(uniqueIds.size, 18, 'Expected 18 unique runway product IDs with no duplicates');
+
+  const uniqueImages = new Set(runwayItems.map((p) => p.image));
+  assert.equal(uniqueImages.size, 18, 'Expected 18 unique runway product images with no duplicates');
+
   const productMap = new Map(PRODUCTS.map((p) => [p.id, p]));
-  for (const id of runwayIds) {
-    const prod = productMap.get(id);
-    assert.ok(prod, `Expected runway product ${id} to exist in catalog`);
-    assert.ok(prod.price.startsWith('₹'), `Expected ${id} price in INR`);
+  for (const item of runwayItems) {
+    const prod = productMap.get(item.id);
+    assert.ok(prod, `Expected runway product ${item.id} to exist in catalog`);
+    assert.ok(prod.price.startsWith('₹'), `Expected ${item.id} price in INR`);
     assert.ok(prod.priceNumber > 0);
   }
 });
